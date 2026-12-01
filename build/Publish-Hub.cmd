@@ -25,7 +25,7 @@ echo Building the Nexus hub (the first build downloads packages and takes a minu
 rem All publish settings are on the command line (no publish profile needed).
 rem Not compressed: a compressed single file unpacks all of itself into memory at every start, which is slow at sign-in.
 dotnet publish "%ROOT%\src\Nexus.Hub\Nexus.Hub.csproj" -c Release -r win-x64 --self-contained true ^
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=false ^
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:EnableCompressionInSingleFile=false ^
   -p:DebugType=embedded -p:AllowedReferenceRelatedFileExtensions=none ^
   -o "%ROOT%\artifacts\Nexus" -nologo -v:minimal
 if errorlevel 1 (
@@ -36,6 +36,11 @@ if errorlevel 1 (
 if not exist "%ROOT%\artifacts\Nexus\Nexus.exe" (
   echo.
   echo Build finished but artifacts\Nexus\Nexus.exe is missing.
+  exit /b 1
+)
+if not exist "%ROOT%\artifacts\Nexus\wpfgfx_cor3.dll" (
+  echo.
+  echo Build finished but WPF's native DLLs are missing next to Nexus.exe: the hub window would not open.
   exit /b 1
 )
 echo Building the MCP server for AI assistants (nexus-mcp.exe)...
