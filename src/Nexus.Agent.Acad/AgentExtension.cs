@@ -31,7 +31,6 @@ public sealed class AgentExtension : IExtensionApplication
     private AcadRibbon? _ribbon;
     private ReaderRegistry<Document>? _readers;
     private ObjectPropertyReader? _objects;
-    private ToolRegistry<Document>? _tools;
     private readonly List<IAcadPropertyWriter> _moduleWriters = new();
 
     public void Initialize()
@@ -68,10 +67,9 @@ public sealed class AgentExtension : IExtensionApplication
             _readers.Register(new SheetsReader());
             _readers.Register(new LayoutsReader(_objects));
 
-            _tools = Tools.CadTools.Create();
             _dispatcher = new AcadDispatcher(Log);
             Server = new AgentServer<Document>(Host, _dispatcher.Queue, new AcadDocumentProvider(), _readers, Log,
-                writer: new AcadWriter(_moduleWriters), selector: new AcadSelector(), tools: _tools);
+                writer: new AcadWriter(_moduleWriters), selector: new AcadSelector());
             try
             {
                 _ribbon = new AcadRibbon(Log, () => Server?.Status, () => Host);
@@ -96,10 +94,10 @@ public sealed class AgentExtension : IExtensionApplication
         StartAgent();
         try
         {
-            if (_readers is null || _objects is null || _tools is null || Host is null || Server is null) return;
+            if (_readers is null || _objects is null || Host is null || Server is null) return;
             // Vertical products (Civil 3D, Plant 3D) have loaded their own modules by now.
             string dir = Path.GetDirectoryName(typeof(AgentExtension).Assembly.Location) ?? AppContext.BaseDirectory;
-            var loaded = ModuleLoader.LoadAll(dir, new AcadModuleContext(Log, _readers, _objects, _moduleWriters, _tools));
+            var loaded = ModuleLoader.LoadAll(dir, new AcadModuleContext(Log, _readers, _objects, _moduleWriters));
             if (loaded.Count > 0)
             {
                 Host.Modules = loaded.Select(m => m.Name).ToList();

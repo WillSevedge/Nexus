@@ -220,8 +220,6 @@
     <!-- The menus shared by the rail's Settings button and the command bar's overflow (⋯). -->
     <ContextMenu x:Key="SettingsMenu">
       <MenuItem Header="Search/Jump To…" Click="OnPaletteMenu" InputGestureText="Ctrl+K" />
-      <MenuItem Header="Connect Claude (AI assistants)…" Click="OnConnectClaude"
-                ToolTip="Let Claude Desktop and Claude Code work in AutoCAD through Nexus (MCP)" />
       <MenuItem Header="Theme" SubmenuOpened="OnThemeMenuOpened">
         <MenuItem Header="Use Windows setting" Tag="System" IsCheckable="True" Click="OnTheme" />
         <MenuItem Header="Light" Tag="Light" IsCheckable="True" Click="OnTheme" />
@@ -302,7 +300,7 @@
               <TextBlock Text="Search/Jump To" Style="{StaticResource RailLabel}" />
             </StackPanel>
           </Button>
-          <Button Style="{StaticResource Nexus.RailButton}" Click="OnSettingsMenu" ToolTip="Settings: theme, density, Claude, log">
+          <Button Style="{StaticResource Nexus.RailButton}" Click="OnSettingsMenu" ToolTip="Settings: theme, density, log">
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="&#xE713;" Style="{StaticResource RailGlyph}" />
               <TextBlock Text="Settings" Style="{StaticResource RailLabel}" />
@@ -324,7 +322,7 @@
                 <TextBlock Text="Sheets &amp; data" Style="{StaticResource RailLabel}" />
               </StackPanel>
             </RadioButton>
-            <RadioButton GroupName="Workspace" Style="{StaticResource Nexus.RailItem}" IsChecked="{Binding IsConnections}" ToolTip="Connections: programs, Excel, Claude (Ctrl+3)">
+            <RadioButton GroupName="Workspace" Style="{StaticResource Nexus.RailItem}" IsChecked="{Binding IsConnections}" ToolTip="Connections: programs and Excel">
               <Grid>
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Text="&#xE703;" Style="{StaticResource RailGlyph}" />
@@ -650,20 +648,6 @@
                         Content="Clear" ToolTip="Stop using this workbook. The file itself is not changed."
                         Visibility="{Binding HasExcelLink, Converter={StaticResource BoolToVis}}" />
               </WrapPanel>
-            </StackPanel>
-          </DockPanel>
-        </Border>
-
-        <!-- Claude (MCP) -->
-        <Border Style="{StaticResource Nexus.Card}" Padding="16,14" Margin="0,0,0,12">
-          <DockPanel>
-            <TextBlock DockPanel.Dock="Left" Text="&#xE8F2;" Style="{StaticResource Glyph}" FontSize="20" Width="24" VerticalAlignment="Top"
-                       Foreground="{DynamicResource Nexus.Accent}" Margin="0,2,12,0" />
-            <Button DockPanel.Dock="Right" Content="Connect…" Click="OnConnectClaude" Style="{StaticResource Nexus.SecondaryButton}" VerticalAlignment="Top" />
-            <StackPanel>
-              <TextBlock Text="AI assistants (Claude)" Style="{StaticResource Nexus.Text.Section}" />
-              <TextBlock Text="Let Claude Desktop and Claude Code work in AutoCAD, Civil 3D and Plant 3D through Nexus."
-                         Style="{StaticResource Nexus.Text.Caption}" TextWrapping="Wrap" Margin="0,2,12,0" />
             </StackPanel>
           </DockPanel>
         </Border>
@@ -1238,7 +1222,7 @@
             BorderBrush="{DynamicResource Nexus.Border}" BorderThickness="0,1,0,0">
       <DockPanel Margin="8,0,12,0">
         <Button DockPanel.Dock="Left" Style="{StaticResource Nexus.CommandButton}" Click="OnShowConnections" MinHeight="0" Padding="8,2"
-                ToolTip="Connections: programs, Excel, Claude">
+                ToolTip="Connections: programs and Excel">
           <StackPanel Orientation="Horizontal">
             <Ellipse Style="{StaticResource StateDot}" Tag="{Binding OverallConnection}" />
             <TextBlock Text="{Binding ConnectionSummary}" Margin="8,0,0,0" FontSize="{StaticResource Nexus.FontSize.Small}"

@@ -61,6 +61,23 @@ internal sealed class HubInstance : IDisposable
         }
     }
 
+    /// <summary>
+    /// The control pipe: this Windows user only, and this PC only (a connection from another PC over the network is
+    /// refused, even as the same user).
+    /// </summary>
+    private static NamedPipeServerStream LocalOnlyServer()
+    {
+        var security = new System.IO.Pipes.PipeSecurity();
+        using var user = System.Security.Principal.WindowsIdentity.GetCurrent();
+        security.AddAccessRule(new System.IO.Pipes.PipeAccessRule(user.User!, System.IO.Pipes.PipeAccessRights.FullControl,
+            System.Security.AccessControl.AccessControlType.Allow));
+        security.AddAccessRule(new System.IO.Pipes.PipeAccessRule(
+            new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.NetworkSid, null),
+            System.IO.Pipes.PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Deny));
+        return System.IO.Pipes.NamedPipeServerStreamAcl.Create(Protocol.HubControlPipe, PipeDirection.In, 1,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
+    }
+
     /// <summary>Handles control commands until disposed. <paramref name="onCommand"/> runs on a background thread.</summary>
     public void Listen(Action<string> onCommand) => Task.Run(async () =>
     {
@@ -68,8 +85,7 @@ internal sealed class HubInstance : IDisposable
         {
             try
             {
-                using var server = new NamedPipeServerStream(Protocol.HubControlPipe, PipeDirection.In, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                using var server = LocalOnlyServer();
                 await server.WaitForConnectionAsync(_stop.Token);
                 using var reader = new StreamReader(server);
                 var line = await reader.ReadLineAsync(_stop.Token);
@@ -107,15 +123,14 @@ internal sealed class HubInstance : IDisposable
             // PCs that block running files from it). A Visual Studio build is a folder of files.
             bool singleFile = !File.Exists(Path.Combine(sourceDir, "Nexus.dll"));
             string exeDir = Path.GetDirectoryName(Environment.ProcessPath!)!;
-            // The MCP server for AI assistants (nexus-mcp.exe) is published next to Nexus.exe and installed with it.
             var files = singleFile
-                ? new[] { Environment.ProcessPath!, Path.Combine(exeDir, "nexus-mcp.exe") }.Where(File.Exists)
+                ? new[] { Environment.ProcessPath! }
                     .Concat(Directory.EnumerateFiles(exeDir, "*.dll", SearchOption.TopDirectoryOnly)).ToArray()
                 : Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories).ToArray();
             string root = singleFile ? Path.GetDirectoryName(Environment.ProcessPath!)! : sourceDir;
 
-            // Start clean so files from an older layout do not linger. A file still in use (nexus-mcp.exe while
-            // Claude Desktop is open, or a hub that did not exit) is moved aside instead; it goes next time.
+            // Start clean so files from an older layout do not linger (an AI connector from a fuller edition included).
+            // A file still in use (a hub that did not exit) is moved aside instead; it goes next time.
             if (Directory.Exists(target))
                 foreach (var old in Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories))
                     RemoveOrMoveAside(old);
@@ -200,7 +215,7 @@ internal sealed class HubInstance : IDisposable
         }
         string aside = $"{path}.old-{DateTime.Now:yyyyMMddHHmmss}";
         File.Move(path, aside);
-        HubLog.Info($"{Path.GetFileName(path)} is in use (e.g. by Claude Desktop); moved it aside to install the new one.");
+        HubLog.Info($"{Path.GetFileName(path)} is in use; moved it aside to install the new one.");
     }
 
     private static void Retry(Action action, int attempts = 20)

@@ -61,4 +61,16 @@
           Condition="'$(OS)' == 'Windows_NT' and '$(InstallHubOnBuild)' == 'true' and '$(_IsPublishing)' != 'true'">
     <Exec Command="&quot;$(TargetDir)$(AssemblyName).exe&quot; --install --background" ContinueOnError="WarnAndContinue" />
   </Target>
+  <!--
+    PDFsharp ships extras Nexus never loads: a signing add-on that can call a timestamp server over the internet,
+    a test kit that downloads files, samples (with BouncyCastle), charts and bar codes. Only PdfSharp and its two
+    helpers (Shared, System) are used, so the rest is left out of the build and of Nexus.exe.
+  -->
+  <Target Name="NexusLeaveOutUnused" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_NexusUnusedRuntime Include="@(RuntimeCopyLocalItems)"
+                           Condition="'%(Filename)' == 'PdfSharp.Cryptography' or '%(Filename)' == 'PdfSharp.Quality' or '%(Filename)' == 'PdfSharp.Snippets' or '%(Filename)' == 'PdfSharp.Charting' or '%(Filename)' == 'PdfSharp.BarCodes' or '%(Filename)' == 'PdfSharp.WPFonts' or '%(Filename)' == 'BouncyCastle.Cryptography'" />
+      <RuntimeCopyLocalItems Remove="@(_NexusUnusedRuntime)" />
+    </ItemGroup>
+  </Target>
 </Project>

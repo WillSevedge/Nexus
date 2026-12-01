@@ -5,7 +5,11 @@ the background (tray icon, starts with Windows). Each host runs a small agent th
 over a named pipe; the hub finds every running agent, lists the open documents, runs *readers*
 against them, lets you edit values and write them back, and exports the results.
 
-Later phases: Excel import/export, two-way sync and the MCP server.
+**Offline edition.** This edition has no AI features, no MCP server and no network access of any kind: nothing in it
+connects to the internet or to another computer, and nothing is downloaded when it is built or installed. The hub and
+the add-ins talk to each other only on this PC, through named pipes that only the signed-in Windows user can open and
+that refuse connections from the network. Tests in `tests/Nexus.Tests/OfflineEditionTests.cs` fail the build if any
+of that comes back.
 
 ## Solution layout
 
@@ -18,9 +22,10 @@ Later phases: Excel import/export, two-way sync and the MCP server.
 | `src/Nexus.Agent.Acad.Civil3D` | per year (see *Program years*) | Civil 3D module. The only project that references the Civil 3D API. Loaded by the core only when Civil 3D is detected. |
 | `src/Nexus.Agent.Acad.Plant3D` | per year (see *Program years*) | Plant 3D module. Reaches the Plant 3D API (project, DataLinksManager) by late binding, so it builds without Plant 3D. Loaded by the core only when Plant 3D is detected. |
 | `src/Nexus.Agent.Acad.Console` | per year (see *Program years*) | Runs in AutoCAD's Core Console (`accoreconsole.exe`) for Print & PDF: PDFs of a drawing's layouts (`NEXUSJOB`). References only `accoremgd`/`acdbmgd` (the Core Console cannot load anything that uses AutoCAD's UI libraries). |
-| `src/Nexus.Hub.Core` | net10.0 | UI-free hub logic: discovery, pipe client, result flattening, CSV/JSON export. |
+| `src/Nexus.Rename` | net48; net8.0; net10.0 | Bulk Rename engine (rules, tokens, presets), shared by the Revit add-in and the hub. |
+| `src/Nexus.Fab` | net48; net8.0; net10.0 | Fabrication engine: spooling rules, line numbers, packages, cut lists, materials, parameter mapping, hanger and sleeve spacing. |
+| `src/Nexus.Hub.Core` | net10.0 | UI-free hub logic: discovery, pipe client, result flattening, CSV/JSON export, Excel, PDFs. |
 | `src/Nexus.Hub` | net10.0-windows10.0.19041 (WPF) | The hub application (`Nexus.exe`). |
-| `src/Nexus.Cli` | net10.0 | `nexus` command-line client, for testing agents without the GUI. |
 | `tests/Nexus.Tests` | net10.0 | xUnit tests (no Autodesk product needed): pipe round trip with a fake host, threading, errors, busy-host handling, flattening, CSV. |
 
 Build settings: `Directory.Build.props` (common), `build/HostVersions.props` (host version
@@ -135,7 +140,6 @@ Runtime files (all under `%LOCALAPPDATA%\Nexus\`):
   sheet. A revision placed by revision clouds on the sheet is locked, as in Revit.
 - `revit.fabrication.parts`: every MEP Fabrication part (see *Fabrication* below).
 - `revit.fabrication.database`: the fabrication configuration loaded in the model (see *Fabrication* below).
-- Placeholders (registered, return `NotImplemented`): `revit.elements`, `revit.schedules`, `revit.views`, `revit.rooms`, `revit.mepsystems`.
 
 Every parameter carries:
 - source (BuiltIn / Project / Shared / Family) and id (BuiltInParameter name, shared GUID, or parameter element id),
@@ -367,7 +371,7 @@ hidden area behind **^** next to the clock; drag it onto the taskbar to keep it 
 starts when you sign in to Windows.
 
 - **Everything at once:** double-click **`Update-Nexus.cmd`** in the repository folder with Revit and AutoCAD
-  closed. It gets the latest code, builds and installs the add-ins for every year on the PC, then the hub, and
+  closed. It builds and installs the add-ins for every year on the PC, then the hub, and
   ends with a list of what is installed and when each add-in was built.
 - **Hub only:** double-click **`Install-Hub.cmd`** in the repository folder (`C:\Users\<you>\source\repos\Nexus`).
   This does not update the add-ins in Revit and AutoCAD.
@@ -555,75 +559,6 @@ standard annotations), each page, and what the file says about itself. The files
 - **Show sheet in model** (or double-click) opens the sheet in Revit or AutoCAD; **Open PDF** opens it in your
   PDF program; **Export to Excel…** saves the list shown, with every value as a column.
 
-### AI assistants in AutoCAD (MCP)
-
-Claude (Desktop or Code), or any other MCP client, can work in AutoCAD, Civil 3D and Plant 3D through Nexus, like the
-pyRevit MCP does in Revit. `nexus-mcp.exe` is a small MCP server (stdio) that the assistant starts; it talks to
-the Nexus add-in in each running AutoCAD over the same pipe as the hub. Nothing is opened to the network.
-
-**Set up** — easiest: close AutoCAD/Revit and double-click **`Setup-Claude.cmd`** in the repository folder. It
-pulls the latest code, builds and installs the add-ins and the hub (with `nexus-mcp.exe`), adds `nexus` to Claude
-Desktop (every config it may read; your other servers are kept, with a backup) and to Claude Code, and offers to
-restart Claude Desktop. By hand:
-1. Install the hub with `Install-Hub.cmd` (it builds and installs `nexus-mcp.exe` next to `Nexus.exe` in
-   `%LOCALAPPDATA%\Nexus\Hub`). Build the AutoCAD add-in as usual (AutoCAD closed).
-2. In the hub: **⋯ › Connect Claude (AI assistants)…** adds `nexus` to Claude Desktop's
-   `claude_desktop_config.json`. Your other servers (pyRevit…) are kept, and a backup is saved next to it. It
-   also puts the Claude Code command on the clipboard:
-   `claude mcp add nexus --scope user -- "%LOCALAPPDATA%\Nexus\Hub\nexus-mcp.exe"`.
-3. Restart Claude Desktop, open AutoCAD with a drawing, and ask away.
-
-By hand, Claude Desktop's config entry is:
-```json
-{ "mcpServers": { "nexus": { "command": "C:\\Users\\<you>\\AppData\\Local\\Nexus\\Hub\\nexus-mcp.exe" } } }
-```
-
-**Tools** (every one works on the active drawing, or `document`: a drawing's title; `session`: the process id
-when AutoCAD is open twice):
-
-| Tool | What it does |
-|---|---|
-| `nexus_status` | Programs running with Nexus and their open drawings |
-| `autocad_drawing_info` | File, units, extents, layouts, entity counts by type, layers, blocks, xrefs |
-| `autocad_list_layers` / `autocad_list_blocks` | Layers (colour, linetype, states, usage); block definitions (attributes, dynamic, xref, references) |
-| `autocad_query_entities` | Find entities by type, layer, block, text, area; paged, compact geometry |
-| `autocad_get_entities` | Full details by handle: vertices, bulges, attributes, dynamic properties, styles |
-| `autocad_get_selection` | What the user has selected in AutoCAD |
-| `autocad_view_image` | A picture of the drawing area, so the assistant can check its work |
-| `autocad_create_entities` | Draw lines, polylines, rectangles, circles, arcs, points, text, mtext, blocks (with attributes), aligned dimensions |
-| `autocad_modify_entities` | Layer, colour, linetype, move, rotate, scale, text, attribute values |
-| `autocad_delete_entities` | Erase by handle (locked layers are skipped) |
-| `autocad_set_layer` | Create or change a layer; make it current |
-| `autocad_zoom` | Frame handles, an area or the extents |
-| `autocad_run_command` | Type a command or AutoLISP on the command line (for anything the tools don't cover) |
-
-**Civil 3D** adds (when Civil 3D is running):
-
-| Tool | What it does |
-|---|---|
-| `autocad_civil3d_overview` | Alignments, profiles, surfaces, pipe networks, corridors, sites, point groups, COGO point count |
-| `autocad_civil3d_alignments` | Alignments (type, length, stations, site, style) and profiles (range, min/max elevation; elevation and grade at a station) |
-| `autocad_civil3d_station_offset` | Points → station/offset along an alignment, or stations (+offsets) → points |
-| `autocad_civil3d_surfaces` / `autocad_civil3d_surface_elevation` | Surface statistics (points, elevations, extents, 2D/3D area, slopes); elevation at many points |
-| `autocad_civil3d_pipe_networks` | Pipes (size, length, slope, cover, structures) and structures (rim, sump, position) |
-| `autocad_civil3d_points` / `autocad_civil3d_add_points` | COGO points by group, description or number (paged); add points with descriptions |
-| `autocad_civil3d_corridors` | Corridors, baselines (alignment, profile, stations), out of date |
-
-**Plant 3D** adds (with a project open):
-
-| Tool | What it does |
-|---|---|
-| `autocad_plant3d_project` | The project, its parts (Piping, P&ID, Ortho, Iso) and their drawings |
-| `autocad_plant3d_objects` | Plant 3D objects with tag, line number, size, spec, service… (by class, tag, line number; all properties on request) |
-| `autocad_plant3d_set_properties` | Change Plant 3D data (as in the Properties palette) |
-
-When AutoCAD, Civil 3D and Plant 3D are open together, each tool goes to the program that has it.
-
-Each drawing or change is one undo step in AutoCAD (U). Coordinates are drawing units (WCS), angles degrees.
-The assistant marks read-only tools as safe; `delete_entities` and `run_command` are flagged destructive, so
-clients ask before using them. Programs can add tools later (Revit, Civil 3D…) without changing the server: it
-lists whatever each running add-in offers.
-
 ### Deliverables list and Model Export (Excel)
 
 The workbook (e.g. the Budget Tool) is the **source of truth**. Nexus reads its deliverables list and writes only
@@ -664,17 +599,6 @@ one place in it: the **Model Export** tab.
 **Excel ▾ → Export this view to Excel…** saves the grid as shown (columns, filter and sort) to a new formatted workbook.
 **⋯** has the CSV and JSON exports.
 
-### CLI
-
-```powershell
-cd src\Nexus.Cli\bin\Debug\net10.0
-.\nexus agents
-.\nexus docs <pid>
-.\nexus readers <pid>
-.\nexus read <pid> revit.sheets --csv sheets.csv
-.\nexus read <pid> acad.layouts --opt modelThroughViewports=true --long layouts.csv --json layouts.json
-```
-
 ## Troubleshooting
 
 - **The hub shows no hosts.** Check the host loaded the add-in (Revit and AutoCAD: Nexus tab, or `NEXUSSTATUS`), check that Nexus is running (tray icon), and check `%LOCALAPPDATA%\Nexus\agents\`. The hub and the hosts must run as the same Windows user, and both elevated or both not elevated.
@@ -706,4 +630,7 @@ Build with `-c Debug.2027`. Each year deploys to its own folder (`Addins\2027`, 
 ## Security and data
 
 - `samples/` and `*.xlsm` are git-ignored. The budget workbooks contain client financial data and must never be committed.
-- Named pipes are restricted to the current Windows user (`PipeOptions.CurrentUserOnly`).
+- Named pipes are restricted to the current Windows user, and refuse every connection from the network (a deny rule for
+  network logons): the hub and the add-ins can only reach each other on the same PC.
+- No AI, no MCP server, no web requests, no telemetry, no update checks. Nothing is downloaded when Nexus is built from
+  this folder or installed (the NuGet packages are restored once on the build PC, as for any .NET project).

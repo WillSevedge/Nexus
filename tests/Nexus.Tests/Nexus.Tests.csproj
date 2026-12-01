@@ -15,7 +15,6 @@
     <ProjectReference Include="..\..\src\Nexus.Hub.Core\Nexus.Hub.Core.csproj" />
     <ProjectReference Include="..\..\src\Nexus.Rename\Nexus.Rename.csproj" />
     <ProjectReference Include="..\..\src\Nexus.Fab\Nexus.Fab.csproj" />
-    <ProjectReference Include="..\..\src\Nexus.Mcp\Nexus.Mcp.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

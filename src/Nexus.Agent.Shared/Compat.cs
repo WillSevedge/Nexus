@@ -88,6 +88,10 @@ public static class Compat
         var security = new PipeSecurity();
         using var user = System.Security.Principal.WindowsIdentity.GetCurrent();
         security.AddAccessRule(new PipeAccessRule(user.User!, PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        // This PC only: anyone signed in over the network (another PC opening \\this-pc\pipe\…) is refused, even as the same
+        // user. A deny rule wins over the allow above.
+        security.AddAccessRule(new PipeAccessRule(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.NetworkSid, null),
+            PipeAccessRights.FullControl, System.Security.AccessControl.AccessControlType.Deny));
 #if NETFRAMEWORK
         return new NamedPipeServerStream(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);

@@ -77,13 +77,6 @@
     <Message Condition="'$(_NexusRevitInUse)' != 'true'" Importance="high" Text="Nexus: deployed Revit $(HostYear) add-in to $(RevitAddinFolder)" />
   </Target>
 
-  <!-- The project was called AecHub before. Remove that deployment: it has the same AddInId. -->
-  <Target Name="NexusRemoveLegacyRevit" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT' and '$(DeployToHost)' != 'false' and Exists('$(RevitAddinsDir)AecHub.addin')">
-    <Delete Files="$(RevitAddinsDir)AecHub.addin" ContinueOnError="true" />
-    <RemoveDir Directories="$(RevitAddinsDir)AecHub\" ContinueOnError="true" />
-    <Message Importance="high" Text="Nexus: removed the old AecHub add-in from $(RevitAddinsDir)" />
-  </Target>
-
   <!-- Rebuild cleans first: leave the deployed add-in alone while Revit has it loaded. -->
   <Target Name="NexusCleanRevit" AfterTargets="Clean" DependsOnTargets="NexusCheckRevitRunning"
           Condition="'$(OS)' == 'Windows_NT' and '$(DeployToHost)' != 'false' and '$(RevitInstalled)' == 'true'">

@@ -123,7 +123,7 @@ internal sealed class FabSession
                     catch { /* a field that does not hold text */ }
                 if (ok) changed++; else refused++;
             }
-            Project.Record(User, $"{LinePlan.Count(l => !l.Existing)} line(s)", "Line numbers", "", "Applied");
+            Project.Record(User, $"{LinePlan!.Count(l => !l.Existing)} line(s)", "Line numbers", "", "Applied");
             FabStore.Save(Document, Project);
         });
         ReadLines();

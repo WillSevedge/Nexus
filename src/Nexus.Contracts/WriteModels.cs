@@ -16,8 +16,6 @@ public static class AgentFeatures
     /// placeholders into sheets, shows sheets in the sheet list and puts a revision on them.
     /// </summary>
     public const string SyncSheets = "syncSheets";
-    /// <summary>The agent offers tools for AI assistants (<see cref="MessageTypes.ListTools"/>, <see cref="MessageTypes.CallTool"/>).</summary>
-    public const string Tools = "tools";
 }
 
 /// <summary>Show items in the host: open the sheet/layout, or select and zoom to objects.</summary>

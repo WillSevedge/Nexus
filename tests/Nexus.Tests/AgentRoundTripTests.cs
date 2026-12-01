@@ -26,7 +26,6 @@ public sealed class AgentRoundTripTests : IAsyncLifetime
         var readers = new ReaderRegistry<FakeDoc>();
         readers.Register(_sheets);
         readers.Register(new ThrowingReader());
-        readers.Register(new PlaceholderReader<FakeDoc>("fake.rooms", "Rooms", "Spaces", "TODO"));
 
         _info = HostInfoFactory.Create("Fake", "FakeCAD", "2026", "test", _log);
         // Unique host kind so parallel test classes never share a pipe name.
@@ -68,7 +67,7 @@ public sealed class AgentRoundTripTests : IAsyncLifetime
         Assert.Equal(_host.MainThreadId, _docs.LastCallThread); // marshalled to the host thread
 
         var readers = await client.ListReadersAsync();
-        Assert.Contains(readers, r => r.Id == "fake.rooms" && !r.IsImplemented);
+        Assert.Contains(readers, r => r.Id == "fake.sheets" && r.IsImplemented);
     }
 
     [Fact]
@@ -91,7 +90,6 @@ public sealed class AgentRoundTripTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("fake.rooms", "d1", ErrorCodes.NotImplemented)]
     [InlineData("nope", "d1", ErrorCodes.ReaderNotFound)]
     [InlineData("fake.sheets", "zzz", ErrorCodes.DocumentNotFound)]
     [InlineData("fake.boom", "d1", ErrorCodes.InternalError)]

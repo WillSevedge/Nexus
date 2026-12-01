@@ -27,26 +27,3 @@ public sealed class ReaderRegistry<TDoc> where TDoc : class
         lock (_gate) return _readers.Select(r => r.Descriptor).ToList();
     }
 }
-
-/// <summary>
-/// Registered-but-unimplemented reader. Shows up in the hub, returns NotImplemented.
-/// </summary>
-public sealed class PlaceholderReader<TDoc> : IHostDataReader<TDoc> where TDoc : class
-{
-    public PlaceholderReader(string id, string displayName, string domain, string description)
-    {
-        Descriptor = new ReaderDescriptor
-        {
-            Id = id,
-            DisplayName = displayName + " (not implemented)",
-            Domain = domain,
-            Description = description,
-            IsImplemented = false,
-        };
-    }
-
-    public ReaderDescriptor Descriptor { get; }
-
-    public void Read(TDoc document, ReadContext context) =>
-        throw new AgentException(ErrorCodes.NotImplemented, $"Reader '{Descriptor.Id}' is not implemented yet.");
-}

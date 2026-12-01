@@ -1,9 +1,9 @@
 @echo off
 rem ---------------------------------------------------------------------------
 rem  Double-click this file to update everything Nexus on this PC from this folder:
-rem    1. gets the latest code (git pull),
-rem    2. builds and installs the add-ins for Revit and AutoCAD / Civil 3D / Plant 3D,
-rem    3. builds and installs the Nexus hub, and starts it.
+rem    1. builds and installs the add-ins for Revit and AutoCAD / Civil 3D / Plant 3D,
+rem    2. builds and installs the Nexus hub, and starts it.
+rem  It builds the code in this folder; nothing is downloaded.
 rem  Close Revit and AutoCAD first: Windows locks an add-in while its program runs.
 rem ---------------------------------------------------------------------------
 title Update Nexus
@@ -20,21 +20,13 @@ if defined OPEN (
   exit /b 1
 )
 
-where git >nul 2>nul
-if not errorlevel 1 (
-  echo ==== 1 of 3: getting the latest Nexus code ====
-  git pull --ff-only
-  if errorlevel 1 echo git pull did not finish ^(local changes?^). Building the code that is here.
-  echo.
-)
-
-echo ==== 2 of 3: add-ins for Revit and AutoCAD ====
+echo ==== 1 of 2: add-ins for Revit and AutoCAD ====
 set ADDINS=ok
 call "%~dp0build\Build-AllYears.cmd"
 if errorlevel 1 set ADDINS=failed
 echo.
 
-echo ==== 3 of 3: the Nexus hub ====
+echo ==== 2 of 2: the Nexus hub ====
 set HUB=ok
 call "%~dp0build\Publish-Hub.cmd" install
 if errorlevel 1 set HUB=failed

@@ -282,36 +282,6 @@ public partial class MainWindow : Window
         _markups.Show();
     }
 
-    /// <summary>⋯ › Connect Claude: adds Nexus's MCP server to Claude Desktop and copies the Claude Code command.</summary>
-    private void OnConnectClaude(object sender, RoutedEventArgs e)
-    {
-        string? server = McpSetup.ServerPath();
-        if (server is null)
-        {
-            Dialogs.Message("The MCP server is not installed",
-                "nexus-mcp.exe is built and installed with the hub: double-click Install-Hub.cmd in the Nexus folder " +
-                "(or run build\\Publish-Hub.cmd install), then try again.", NoticeKind.Info, this);
-            return;
-        }
-        string claudeCode = McpSetup.ClaudeCodeCommand(server);
-        try { Clipboard.SetText(claudeCode); } catch { /* clipboard busy */ }
-        try
-        {
-            var changed = McpSetup.ConnectClaudeDesktop(server);
-            Dialogs.Message("Claude can now use AutoCAD through Nexus",
-                (changed.Count > 0
-                    ? $"Added \"nexus\" to Claude Desktop ({string.Join(", ", changed)}); your other MCP servers are unchanged and a backup was saved. Quit and restart Claude Desktop.\n\n"
-                    : "Claude Desktop was not found on this PC.\n\n") +
-                $"For Claude Code, this command is on the clipboard:\n{claudeCode}\n\n" +
-                "Then open AutoCAD with a drawing and ask, for example: \"What layers are in this drawing?\" or \"Draw a 20' x 30' rectangle on A-WALL\".",
-                NoticeKind.Success, this);
-        }
-        catch (Exception ex)
-        {
-            Dialogs.Message("Claude Desktop was not changed", ex.Message + $"\n\nAdd this server by hand: {server}", NoticeKind.Warning, this);
-        }
-    }
-
     /// <summary>⋯ › Theme: tick the current choice when the submenu opens.</summary>
     private void OnThemeMenuOpened(object sender, RoutedEventArgs e)
     {
@@ -362,11 +332,10 @@ public partial class MainWindow : Window
         Command("Export this view to Excel…", "\uE9F9", _vm.ExportExcelCommand, "", "excel export xlsx");
         Action("Home", "\uE80F", () => _vm.IsHome = true, "Ctrl+1", "workspace start dashboard");
         Action("Sheets & data", "\uE80A", () => _vm.IsData = true, "Ctrl+2", "workspace table grid");
-        Action("Connections", "\uE703", () => _vm.IsConnections = true, _vm.ConnectionSummary + "  ·  Ctrl+3", "workspace programs revit autocad excel claude status");
+        Action("Connections", "\uE703", () => _vm.IsConnections = true, _vm.ConnectionSummary + "  ·  Ctrl+3", "workspace programs revit autocad excel status");
         Action(_vm.ShowDetails ? "Hide the inspector" : "Show the inspector", "\uE8A0", () => _vm.ShowDetails = !_vm.ShowDetails, "Every property of the selected row", "details properties pane panel");
         Action(_vm.IsCompact ? "Comfortable rows" : "Compact rows", "\uE8FD", () => _vm.IsCompact = !_vm.IsCompact, "Table density", "density row height dense");
         Action(_vm.IsRailExpanded ? "Collapse the navigation" : "Expand the navigation", "\uE700", () => _vm.IsRailExpanded = !_vm.IsRailExpanded, "", "rail sidebar menu");
-        Action("Connect Claude (AI assistants)…", "\uE8F2", () => OnConnectClaude(this, new RoutedEventArgs()), "", "mcp ai assistant claude");
         Command("Sheet index (dummy sheets for CAD drawings)", "\uE8A5", _vm.SheetIndexCommand, "Keep Revit dummy sheets matched to their DWGs", "index dummy placeholder sheet list revision cad dwg");
         Action("Search the table", "\uE721", () => { SearchBox.Focus(); SearchBox.SelectAll(); }, "Ctrl+F", "filter find");
 
