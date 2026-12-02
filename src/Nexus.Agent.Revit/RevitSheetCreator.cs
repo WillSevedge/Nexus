@@ -202,13 +202,16 @@ internal sealed class RevitSheetCreator : ISheetCreator<Document>
     private static string? ShowRevision(ViewSheet sheet, string number, IReadOnlyList<Revision> revisions, NewSheetResult r)
     {
         if (sheet.IsPlaceholder) return $"Revision {number} not shown: placeholder sheets cannot show revisions";
-        var revision = revisions.LastOrDefault(x => string.Equals((x.RevisionNumber ?? "").Trim(), number, StringComparison.OrdinalIgnoreCase));
-        if (revision is null) return $"No revision numbered {number} in this model (add it in Revit's Sheet Issues/Revisions)";
+        var revision = revisions.LastOrDefault(x => string.Equals((RevisionsOnSheets.ProjectNumber(x) ?? "").Trim(), number, StringComparison.OrdinalIgnoreCase));
+        if (revision is null)
+            return revisions.Count > 0 && RevisionsOnSheets.ProjectNumber(revisions[0]) is null
+                ? $"Revision {number} not shown: this model numbers revisions per sheet, so a number does not name one revision (add it in Revit's Revisions on Sheet)"
+                : $"No revision numbered {number} in this model (add it in Revit's Sheet Issues/Revisions)";
         var on = sheet.GetAllRevisionIds();
         if (on.Contains(revision.Id)) return null;
         var later = on.Select(id => sheet.Document.GetElement(id)).OfType<Revision>()
             .Where(x => x.SequenceNumber > revision.SequenceNumber).OrderByDescending(x => x.SequenceNumber).FirstOrDefault();
-        if (later is not null) return $"Revision {number} not added: the sheet already shows a later revision ({later.RevisionNumber})";
+        if (later is not null) return $"Revision {number} not added: the sheet already shows a later revision ({RevisionsOnSheets.NumberOnSheet(sheet, later)})";
         try
         {
             var added = sheet.GetAdditionalRevisionIds().ToList();

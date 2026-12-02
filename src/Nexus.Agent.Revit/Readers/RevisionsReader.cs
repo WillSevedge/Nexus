@@ -58,7 +58,11 @@ internal sealed class RevisionsReader : IHostDataReader<Document>
 
             var summary = new PropertyGroup("Revision");
             summary.Properties.Add(ElementInfo.Derived("Sequence", r.SequenceNumber.ToString(CultureInfo.InvariantCulture)));
-            summary.Properties.Add(ElementInfo.Derived("Revision Number", r.RevisionNumber));
+            var list = onSheets[r.Id];
+            // Numbered per sheet: there is no one number, so show what each sheet calls it.
+            summary.Properties.Add(ElementInfo.Derived("Revision Number", RevisionsOnSheets.ProjectNumber(r) ?? "Per sheet"));
+            summary.Properties.Add(ElementInfo.Derived("Numbers On Sheets",
+                string.Join(", ", list.Select(x => $"{x.Sheet.SheetNumber}: {RevisionsOnSheets.NumberOnSheet(x.Sheet, r)}"))));
             summary.Properties.Add(ElementInfo.Derived("Issued", r.Issued ? "Yes" : "No"));
             try
             {
@@ -66,7 +70,6 @@ internal sealed class RevisionsReader : IHostDataReader<Document>
                     summary.Properties.Add(ElementInfo.Derived("Numbering Sequence", seq.Name));
             }
             catch { /* not available */ }
-            var list = onSheets[r.Id];
             summary.Properties.Add(ElementInfo.Derived("Sheet Count", list.Count.ToString(CultureInfo.InvariantCulture)));
             summary.Properties.Add(ElementInfo.Derived("Sheets", string.Join(", ", list.Select(x => x.Sheet.SheetNumber))));
             summary.Properties.Add(ElementInfo.Derived("Sheets With Clouds", string.Join(", ", list.Where(x => x.FromClouds).Select(x => x.Sheet.SheetNumber))));
