@@ -61,7 +61,7 @@ public sealed partial class MainViewModel : Observable
         ShowInModelCommand = new RelayCommand(() => ShowInModelAsync(SelectedRowsProvider?.Invoke() ?? Array.Empty<DataRowView>()),
             () => _table is not null);
         LinkExcelCommand = new RelayCommand(LinkExcelAsync);
-        CompareExcelCommand = new RelayCommand(CompareExcelAsync, () => _table is not null);
+        CompareExcelCommand = new RelayCommand(CompareExcelAsync); // the window says when no sheets are loaded
         ExportExcelCommand = new RelayCommand(ExportExcel, () => _grid is not null);
         ExportCsvCommand = new RelayCommand(() => ExportLegacy("wide"), () => _table is not null);
         ExportLongCsvCommand = new RelayCommand(() => ExportLegacy("long"), () => _table is not null);
