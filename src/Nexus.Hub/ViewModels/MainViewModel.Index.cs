@@ -41,7 +41,7 @@ public sealed partial class MainViewModel
     internal async Task<CreateSheetsResult?> SyncIndexAsync(DocumentNode target, CreateSheetsRequest request)
     {
         if (!ConfirmDiscardEdits()) return null;
-        Status = $"Syncing {request.Sheets.Count} dummy sheet(s) in {target.Title}…";
+        Status = $"Syncing {request.Sheets.Count} placeholder sheet(s) in {target.Title}…";
         CreateSheetsResult result;
         try
         {

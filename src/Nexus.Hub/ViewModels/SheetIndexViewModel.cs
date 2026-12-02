@@ -22,9 +22,9 @@ public sealed class IndexRow : Observable
 
     public IndexSyncRow Row { get; }
     public string Number => Row.Number;
-    public string Drawing => $"{ExcelSources.ProgramOf(Row.Drawing)} · {Row.Drawing.Document}" + (Row.MatchedByFile ? "  (matched by file name)" : "");
+    public string Drawing => Row.Drawing is null ? "–" : $"{ExcelSources.ProgramOf(Row.Drawing)} · {Row.Drawing.Document}" + (Row.MatchedByFile ? "  (matched by file name)" : "");
     public string DrawingName => Row.DrawingName;
-    public string DrawingRev => Row.DrawingRev.Length == 0 ? "–" : Row.DrawingRev;
+    public string DrawingRev => Row.Drawing is null ? "" : Row.DrawingRev.Length == 0 ? "–" : Row.DrawingRev;
     public string SheetKind => Row.Sheet is null ? "Missing" : Row.IsPlaceholder ? "Placeholder" : "Sheet";
     public string SheetName => Row.SheetName;
     public string SheetRev => Row.Sheet is null ? "" : Row.SheetRev.Length == 0 ? "–" : Row.SheetRev;
@@ -32,7 +32,7 @@ public sealed class IndexRow : Observable
     public string Discipline => Row.Discipline.Length > 0 ? Row.Discipline : Row.NewDiscipline.Length > 0 ? $"({Row.NewDiscipline})" : "";
     public bool InSync => Row.InSync;
     public bool CanPush => !Row.InSync;
-    public string Changes => Row.InSync ? "In sync" : string.Join(" · ", Row.Actions.Select(a => SheetIndexSync.Describe(a, Row)));
+    public string Changes => Row.InSync ? (Row.Drawing is null ? "In the index (no DWG open with this number)" : "In sync") : string.Join(" · ", Row.Actions.Select(a => SheetIndexSync.Describe(a, Row)));
 
     public bool Push
     {
@@ -55,16 +55,17 @@ public sealed class IndexRow : Observable
 }
 
 /// <summary>
-/// The sheet index window: every open DWG next to its dummy sheet in the Revit model that holds the drawing index,
-/// and what the dummy sheet needs (create, make a real sheet, rename, revision, show in the sheet list, discipline).
-/// Ticked rows are synced in one transaction (one Undo in Revit). Nothing is deleted.
+/// The Placeholder Sheets window: every placeholder sheet of the Revit model that holds the drawing index (made with
+/// Insert Data Row, or by Nexus), each next to the open DWG with its number when there is one, and what it needs
+/// (create, make a real sheet, rename, revision, show in the sheet list, discipline). Ticked rows are synced in one
+/// transaction (one Undo in Revit). Nothing is deleted.
 /// </summary>
 public sealed class SheetIndexViewModel : Observable
 {
     public const string ToSync = "To sync", Synced = "In sync", Everything = "All";
 
     private readonly MainViewModel _main;
-    private string _filter = ToSync;
+    private string _filter = Everything;
     private string _summary = "";
     private string _message = "";
     private bool _busy;
@@ -166,7 +167,7 @@ public sealed class SheetIndexViewModel : Observable
     }
 
     public int SyncCount => Rows.Count(r => r.Push);
-    public string SyncText => SyncCount == 0 ? "Sync" : $"Sync {SyncCount} dummy sheet{(SyncCount == 1 ? "" : "s")}";
+    public string SyncText => SyncCount == 0 ? "Sync" : $"Sync {SyncCount} placeholder sheet{(SyncCount == 1 ? "" : "s")}";
 
     private void OnPushChanged()
     {
@@ -226,10 +227,13 @@ public sealed class SheetIndexViewModel : Observable
                 Rows.Add(row);
             }
             int drawings = table.Rows.Count(r => !SheetIndexSync.IsRevit(r) && r.Depth == 0);
-            Summary = $"{drawings} DWG sheet{(drawings == 1 ? "" : "s")} open · {Rows.Count} matched or missing in {_target.Title}";
-            Message = drawings == 0
-                ? "No DWG is ticked in the main window: tick the drawings under Sources, then Refresh."
-                : CountToSync == 0 ? "Every dummy sheet matches its drawing." : "";
+            int placeholders = SheetIndexSync.IndexSheets(table, _target.Title).Count(SheetIndexSync.IsPlaceholderSheet);
+            Summary = $"{placeholders} placeholder sheet{(placeholders == 1 ? "" : "s")} in {_target.Title} · {drawings} DWG sheet{(drawings == 1 ? "" : "s")} open";
+            Message = Rows.Count == 0
+                ? $"{_target.Title} has no placeholder sheets. Make them in a sheet list schedule (Insert Data Row), or tick the DWGs under Sources to create them here."
+                : drawings == 0
+                    ? "To match placeholder sheets to their drawings (name, revision), tick the DWGs under Sources in the main window, then Refresh."
+                    : CountToSync == 0 ? "Every placeholder sheet matches its drawing." : "";
         }
         finally
         {
@@ -249,10 +253,10 @@ public sealed class SheetIndexViewModel : Observable
         int create = rows.Count(r => r.Row.Actions.Contains(IndexAction.Create));
         int convert = rows.Count(r => r.Row.Actions.Contains(IndexAction.MakeSheet));
         var lines = new List<string>();
-        if (create > 0) lines.Add($"{create} new dummy sheet(s){(NoTitleBlock ? " without a title block" : "")}");
+        if (create > 0) lines.Add($"{create} new placeholder sheet(s){(NoTitleBlock ? " without a title block" : "")}");
         if (convert > 0) lines.Add($"{convert} placeholder(s) made real sheets (same number, name and parameters) so they can show revisions");
         if (rows.Count - create > 0) lines.Add($"{rows.Count - create} existing sheet(s) updated (name, revision, sheet list, discipline)");
-        if (!Dialogs.Confirm($"Sync {rows.Count} dummy sheet(s) in {target.Title}?",
+        if (!Dialogs.Confirm($"Sync {rows.Count} placeholder sheet(s) in {target.Title}?",
                 string.Join("\n", lines.Select(l => "• " + l)) + "\n\nNothing is deleted. One Undo in Revit reverses all of it.",
                 "Sync", kind: NoticeKind.Info, owner: Window))
             return;
