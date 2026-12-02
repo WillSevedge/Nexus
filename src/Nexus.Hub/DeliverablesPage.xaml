@@ -76,9 +76,9 @@
           <TextBlock Text="{Binding Message}" Style="{StaticResource Nexus.Text.Caption}" TextWrapping="Wrap" Margin="0,6,0,0" MaxHeight="64" />
           <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
             <TextBlock Text="{Binding Footnote}" Style="{StaticResource Nexus.Text.Caption}" Margin="0,0,12,0" />
-            <TextBlock Style="{StaticResource Nexus.Text.Caption}">
-              <Hyperlink Command="{Binding ToggleNotOnListCommand}"><Run Text="{Binding NotOnListText, Mode=OneWay}" /></Hyperlink>
-            </TextBlock>
+            <Button Command="{Binding ToggleNotOnListCommand}" Style="{StaticResource Nexus.CommandButton}" Padding="6,0" MinHeight="0"
+                    FontSize="{StaticResource Nexus.FontSize.Small}" Foreground="{DynamicResource Nexus.Accent}"
+                    Content="{Binding NotOnListText}" Visibility="{Binding HasNotOnList, Converter={StaticResource BoolToVis}}" />
           </StackPanel>
         </StackPanel>
       </DockPanel>

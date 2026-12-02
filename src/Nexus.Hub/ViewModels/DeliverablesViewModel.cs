@@ -153,6 +153,7 @@ public sealed class DeliverablesViewModel : Observable
     public int DiffersCount => Items.Count(i => i.IsOnList && i.Differs && !i.IsMissing);
     public int MissingCount => Items.Count(i => i.IsMissing);
     public int NotOnListCount => Items.Count(i => !i.IsOnList);
+    public bool HasNotOnList => NotOnListCount > 0;
     public int DocumentCount { get; private set; }
     public int UnnumberedCount { get; private set; }
 
@@ -365,7 +366,7 @@ public sealed class DeliverablesViewModel : Observable
         }
         Empty("", "");
         View.Refresh();
-        foreach (var name in new[] { nameof(DrawingCount), nameof(MatchCount), nameof(DiffersCount), nameof(MissingCount), nameof(NotOnListCount),
+        foreach (var name in new[] { nameof(DrawingCount), nameof(MatchCount), nameof(DiffersCount), nameof(MissingCount), nameof(NotOnListCount), nameof(HasNotOnList),
                      nameof(Summary), nameof(Footnote), nameof(NotOnListText), nameof(HasRows), nameof(HasCreates), nameof(DocumentCount) })
             Raise(name);
         OnTickChanged();
