@@ -283,6 +283,42 @@ internal static class ExcelLive
         });
     }
 
+    /// <summary>
+    /// The named worksheets as Excel shows them now (unsaved changes and recalculated formulas included); names not
+    /// in the workbook are skipped. One call per worksheet: its used range, up to 5000 rows and 80 columns.
+    /// </summary>
+    public static Dictionary<string, IListGrid> ReadSheets(object workbook, IEnumerable<string> names)
+    {
+        dynamic wb = workbook;
+        var sheets = new Dictionary<string, IListGrid>(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in names.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var grid = Retry(() =>
+            {
+                dynamic ws;
+                try { ws = wb.Worksheets[name]; }
+                catch (COMException ex) when (ex.HResult != CallRejected && ex.HResult != Busy) { return null; }
+                dynamic used = ws.UsedRange;
+                int top = (int)used.Row, left = (int)used.Column;
+                int rows = Math.Min((int)used.Rows.Count, 5000), columns = Math.Min((int)used.Columns.Count, 80);
+                if (rows <= 0 || columns <= 0) return new TextGrid((string)ws.Name, new string[0, 0], top, left);
+                object? values = ws.Range[ws.Cells[top, left], ws.Cells[top + rows - 1, left + columns - 1]].Value;
+                var cells = new string[rows, columns];
+                if (values is object[,] array)
+                {
+                    int r0 = array.GetLowerBound(0), c0 = array.GetLowerBound(1);
+                    for (int r = 0; r < rows; r++)
+                        for (int c = 0; c < columns; c++)
+                            cells[r, c] = TextOf(array[r0 + r, c0 + c]);
+                }
+                else cells[0, 0] = TextOf(values);
+                return (IListGrid?)new TextGrid((string)ws.Name, cells, top, left);
+            });
+            if (grid is not null) sheets[grid.Name] = grid;
+        }
+        return sheets;
+    }
+
     private static string TextOf(object? value) => value switch
     {
         null => "",

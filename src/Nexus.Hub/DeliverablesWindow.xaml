@@ -70,8 +70,10 @@
     <!-- Header -->
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+        <Button Command="{Binding ColumnsCommand}" Style="{StaticResource Nexus.SecondaryButton}" Content="List columns…" Margin="0,0,8,0"
+                ToolTip="Choose the worksheet and columns the deliverables list is read from (drawing number, title, rev, date, status…)" />
         <Button Command="{Binding ChangeWorkbookCommand}" Style="{StaticResource Nexus.SecondaryButton}" Content="Change workbook…" Margin="0,0,8,0" />
-        <Button Command="{Binding RefreshCommand}" Style="{StaticResource Nexus.SecondaryButton}" ToolTip="Read the workbook (as last saved) and the models again">
+        <Button Command="{Binding RefreshCommand}" Style="{StaticResource Nexus.SecondaryButton}" ToolTip="Read the workbook (from Excel when it is open there, otherwise as last saved) and the models again">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="13" />
             <TextBlock Text="Refresh" Margin="8,0,0,0" />

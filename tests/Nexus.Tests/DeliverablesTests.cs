@@ -95,6 +95,63 @@ public sealed class DeliverablesTests : IDisposable
     }
 
     [Fact]
+    public void A_chosen_worksheet_and_columns_are_read_even_with_other_headers()
+    {
+        string path = Path.Combine(_dir, "Custom.xlsx");
+        using (var wb = new XLWorkbook())
+        {
+            var ws = wb.AddWorksheet("Drawings");
+            ws.Cell(3, 2).Value = "Sheet ID"; ws.Cell(3, 3).Value = "Name"; ws.Cell(3, 4).Value = "Latest";
+            ws.Cell(4, 2).Value = "PR-4010"; ws.Cell(4, 3).Value = "PIPING SECTIONS"; ws.Cell(4, 4).Value = "B";
+            ws.Cell(5, 2).Value = "PR-4011"; ws.Cell(5, 3).Value = "PIPING DETAILS"; ws.Cell(5, 4).Value = "A";
+            wb.SaveAs(path);
+        }
+        Assert.Empty(Deliverables.Read(path).Items); // no header Nexus knows
+
+        var layout = new DeliverablesLayout { Sheet = "Drawings", HeaderRow = 3, Chosen = true };
+        layout.Headers[DeliverablesLayout.Number] = "Sheet ID";
+        layout.Headers[DeliverablesLayout.Title] = "Name";
+        layout.Columns[DeliverablesLayout.Rev] = 4; // by column only
+        var read = Deliverables.Read(path, layout);
+        Assert.Equal(new[] { "PR-4010", "PR-4011" }, read.Items.Select(i => i.Number));
+        Assert.Equal(("PIPING SECTIONS", "B"), (read.Items[0].Title, read.Items[0].Rev));
+        Assert.Equal(2, read.Layout!.Column(DeliverablesLayout.Number));
+    }
+
+    [Fact]
+    public void A_header_row_with_numbers_under_it_wins_over_a_summary_above_it()
+    {
+        string path = Path.Combine(_dir, "Summary.xlsx");
+        using (var wb = new XLWorkbook())
+        {
+            var ws = wb.AddWorksheet("Deliverables List");
+            ws.Cell(2, 1).Value = "Number"; ws.Cell(2, 2).Value = "Description"; // a summary block, nothing numbered under it
+            ws.Cell(3, 2).Value = "Total drawings";
+            ws.Cell(8, 1).Value = "Dwg/Doc No."; ws.Cell(8, 2).Value = "Drawing Title";
+            ws.Cell(9, 1).Value = "PR-3051"; ws.Cell(9, 2).Value = "PIPING PLAN";
+            wb.SaveAs(path);
+        }
+        var read = Deliverables.Read(path);
+        Assert.Equal(8, read.Layout!.HeaderRow);
+        Assert.Equal("PR-3051", Assert.Single(read.Items).Number);
+    }
+
+    [Fact]
+    public void A_live_worksheet_from_Excel_is_used_instead_of_the_saved_one()
+    {
+        string path = Workbook();
+        var cells = new string[3, 7];
+        string[] headers = { "Discipline", "Type", "Dwg/Doc No.", "Rev.", "Date", "Status", "Drawing Title / Document Description" };
+        for (int c = 0; c < 7; c++) cells[0, c] = headers[c];
+        cells[1, 2] = "P-201"; cells[1, 6] = "UNSAVED PLAN";
+        var live = new Dictionary<string, IListGrid> { ["Deliverables List"] = new TextGrid("Deliverables List", cells, firstRow: 9) };
+        var read = Deliverables.Read(path, null, live);
+        Assert.True(read.Live);
+        Assert.Equal(10, Assert.Single(read.Items).Row);
+        Assert.Equal("UNSAVED PLAN", read.Items[0].Title);
+    }
+
+    [Fact]
     public void The_list_is_compared_with_the_model_by_number()
     {
         var wb = Deliverables.Read(Workbook());

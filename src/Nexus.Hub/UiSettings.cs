@@ -32,6 +32,8 @@ internal sealed class UiSettings
     public string? SheetIndexDocument { get; set; }
     public string? SheetIndexDiscipline { get; set; }
     public bool SheetIndexNoTitleBlock { get; set; } = true;
+    /// <summary>Deliverables: the worksheet and columns chosen in List columns…, per workbook (by file name).</summary>
+    public Dictionary<string, Nexus.Hub.Core.Excel.DeliverablesLayout> DeliverablesLayouts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Version of the default Sheets columns. When the defaults change, the saved column choice for
