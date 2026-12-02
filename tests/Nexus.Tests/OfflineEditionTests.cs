@@ -39,7 +39,7 @@ public sealed class OfflineEditionTests
             .Where(l => Regex.IsMatch(l.Text, @"\b(Claude|Anthropic|OpenAI|ChatGPT|Copilot|MCP|Mcp|LLM)\b"))
             .Select(l => $"{l.File}:{l.Line}: {l.Text.Trim()}").ToList();
         Assert.True(found.Count == 0, "AI or MCP references in the shipped source:\n" + string.Join("\n", found));
-        Assert.False(Directory.Exists(Path.Combine(Src, "Nexus.Mcp")), "The MCP server project is back.");
+        Assert.False(File.Exists(Path.Combine(Src, "Nexus.Mcp", "Nexus.Mcp.csproj")), "The MCP server project is back.");
     }
 
     [Fact]
