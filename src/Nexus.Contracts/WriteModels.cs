@@ -107,6 +107,8 @@ public sealed class CreateSheetsRequest
     public List<NewSheet> Sheets { get; set; } = new();
     /// <summary>New sheets get no title block (dummy sheets for drawings made in another program).</summary>
     public bool NoTitleBlock { get; set; }
+    /// <summary>New sheets are placeholder sheets (Revit's "Insert Data Row"): listed in sheet schedules, no views or title block.</summary>
+    public bool Placeholder { get; set; }
 }
 
 public sealed class NewSheet

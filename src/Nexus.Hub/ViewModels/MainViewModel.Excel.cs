@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using Nexus.Contracts;
 using Nexus.Hub.Core;
 using Nexus.Hub.Core.Excel;
+using Nexus.Hub.Core.History;
 using Nexus.Hub.Excel;
 
 namespace Nexus.Hub.ViewModels;
@@ -22,6 +23,27 @@ public sealed partial class MainViewModel
     private long _ignoreExcelSavesUntil;
     private string _excelState = "";
     private DeliverablesViewModel? _deliverables;
+
+    /// <summary>The Deliverables page.</summary>
+    public DeliverablesViewModel DeliverablesList => _deliverables ??= new DeliverablesViewModel(this);
+
+    internal bool DeliverablesPlaceholders
+    {
+        get => _settings.DeliverablesPlaceholders;
+        set { _settings.DeliverablesPlaceholders = value; _settings.Save(); }
+    }
+
+    /// <summary>The open file a table row was read from.</summary>
+    internal DocumentNode? DocumentOf(TableRow row) =>
+        (row.Source.Tag as ResultRun)?.Agent?.Documents.FirstOrDefault(d => d.Info.Id == row.Source.Result.DocumentId);
+
+    /// <summary>Shows the Sheets view (the list is compared with it) and waits for it to load.</summary>
+    internal async Task EnsureSheetsViewAsync()
+    {
+        if (!IsSheetsView && Datasets.FirstOrDefault(d => d.Id == SheetsDatasetId) is { } sheets) SelectedDataset = sheets;
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (_busy && waited.Elapsed < TimeSpan.FromSeconds(90)) await Task.Delay(200);
+    }
 
     /// <summary>The worksheet and columns chosen for this workbook's deliverables list; null: found from the headers.</summary>
     public DeliverablesLayout? DeliverablesLayoutFor(string path) =>
@@ -125,8 +147,8 @@ public sealed partial class MainViewModel
     public RelayCommand ClearWorkbookCommand => _clearWorkbook ??= new RelayCommand(() =>
     {
         string name = ExcelLinkTitle;
-        _deliverables?.Window?.Close();
         SetWorkbook(null);
+        _ = DeliverablesList.RefreshAsync();
         Status = $"{name} is no longer used. Choose… picks a workbook again.";
         return Task.CompletedTask;
     }, () => HasExcelLink);
@@ -140,44 +162,12 @@ public sealed partial class MainViewModel
 
     // ------------------------------------------------------------------ compare
 
+    /// <summary>Opens the Deliverables page (choosing the workbook first when there is none).</summary>
     private async Task CompareExcelAsync()
     {
         if (WorkbookPath is null && !ChooseWorkbook()) return;
-        // The list is compared with the Sheets view: switch to it (and wait for it to load) when another view is shown.
-        if (!IsSheetsView && Datasets.FirstOrDefault(d => d.Id == SheetsDatasetId) is { } sheets)
-        {
-            SelectedDataset = sheets;
-            var waited = System.Diagnostics.Stopwatch.StartNew();
-            while (_busy && waited.Elapsed < TimeSpan.FromSeconds(90)) await Task.Delay(200);
-        }
-        if (_deliverables is not null)
-        {
-            if (_deliverables.Window is { } open)
-            {
-                if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
-                open.Activate();
-            }
-            await _deliverables.RefreshAsync();
-            return;
-        }
-        try
-        {
-            HubLog.Info("Deliverables: opening the window.");
-            var vm = new DeliverablesViewModel(this);
-            var window = new DeliverablesWindow(vm) { Owner = Application.Current.MainWindow };
-            vm.Window = window;
-            _deliverables = vm;
-            window.Closed += (_, _) => _deliverables = null;
-            window.Show();
-            window.Activate();
-            await vm.RefreshAsync();
-        }
-        catch (Exception ex)
-        {
-            if (_deliverables?.Window is not { IsLoaded: true }) _deliverables = null;
-            HubLog.Error("The Deliverables window could not open.", ex);
-            Notify(NoticeKind.Warning, "Deliverables could not open", ex.GetBaseException().Message);
-        }
+        if (IsDeliverables) await DeliverablesList.RefreshAsync();
+        else Workspace = Workspaces.Deliverables; // reads the list when shown
     }
 
     // ------------------------------------------------------------------ match the model to the list
@@ -187,118 +177,120 @@ public sealed partial class MainViewModel
         Agents.SelectMany(a => a.Documents).Where(d => d.Agent.Connection.CanCreateSheets).ToList();
 
     /// <summary>
-    /// Pushes the deliverables list into the models (the workbook is never written): drawings not in the models
-    /// become new sheets in <paramref name="target"/> (number, name, status), and the ticked list values of the others
-    /// are staged as edits and written after the usual review (Review &amp; apply opens straight away).
-    /// Returns what happened, for the deliverables window.
+    /// Writes the deliverables list into Revit (the workbook is never written): ticked sheets that differ get the
+    /// list's name, status and revision, and ticked missing drawings are created in <paramref name="target"/>
+    /// (placeholder sheets unless <paramref name="placeholders"/> is false). One request, so one transaction and one
+    /// Undo, per model. Returns what happened.
     /// </summary>
-    internal async Task<string> PushFromListAsync(IReadOnlyList<DeliverablePush> pushes, DocumentNode? target)
+    internal async Task<string> SyncFromListAsync(IReadOnlyList<DeliverableItem> items, DocumentNode? target, bool placeholders)
     {
-        if (_table is null || !IsSheetsView) return "Open Sheets & data › Sheets in the main window first.";
-        var parts = new List<string>();
-        var create = pushes.Where(p => p.Create).Select(p => p.Item).ToList();
-        var values = pushes.Where(p => !p.Create && p.ColumnIds.Count > 0).ToList();
-        // Values are staged on the rows as they are after any reload (new sheets): found again by number.
-        if (create.Count > 0 && !ConfirmDiscardEdits()) return "Nothing changed.";
+        if (_table is null || !IsSheetsView) return "The sheets are not loaded.";
+        // The sheets are read again afterwards, which drops edits typed in the table.
+        if (PendingEdits > 0 && !ConfirmDiscardEdits()) return "Nothing changed.";
+        var statusNames = string.Join("|", _sheetFields.Fields.FirstOrDefault(f => f.Name == "Status")?.Rules
+            .Where(r => r.Host == HostKinds.Revit).SelectMany(r => r.Names) ?? new[] { "Sheet Status" });
+        Dictionary<string, string> StatusValue(string status) =>
+            status.Trim().Length > 0 ? new Dictionary<string, string> { [statusNames] = status.Trim() } : new();
 
-        if (create.Count > 0)
+        var requests = new Dictionary<DocumentNode, CreateSheetsRequest>();
+        CreateSheetsRequest For(DocumentNode doc) =>
+            requests.TryGetValue(doc, out var r) ? r : requests[doc] = new CreateSheetsRequest { DocumentId = doc.Info.Id };
+        var problems = new List<string>();
+        int updates = 0, creates = 0;
+
+        foreach (var item in items.Where(i => !i.IsMissing && i.HasUpdate && i.C.Model is not null && i.C.List is not null))
         {
-            if (target is null)
-                parts.Add($"{create.Count} new sheet(s) skipped: no open Revit model can take new sheets (open it in Revit with Nexus)");
-            else if (!Dialogs.Confirm($"Create {create.Count} sheet(s) in {target.Title}?",
-                         string.Join(", ", create.Take(12).Select(c => c.Number)) + (create.Count > 12 ? $" and {create.Count - 12} more" : "") +
-                         ".\n\nEach gets the number, name and status from the list, and the title block the model's sheets use most. " +
-                         "One Undo in Revit removes them all.", "Create sheets", kind: NoticeKind.Info, owner: _deliverables?.Window))
-                parts.Add("new sheets skipped");
-            else
-                parts.Add(await CreateSheetsAsync(create, target));
+            var doc = DocumentOf(item.C.Model!);
+            if (doc is null || !doc.Agent.Connection.CanCreateSheets)
+            {
+                problems.Add($"{item.Number}: its model is no longer open in Revit");
+                continue;
+            }
+            var list = item.C.List!;
+            string number = item.C.Model!.Values.TryGetValue(SheetFieldMap.NumberColumnId, out var n) && n.Value is { Length: > 0 } v ? v : item.Number;
+            For(doc).Sheets.Add(new NewSheet
+            {
+                Number = number,
+                Update = true,
+                Name = item.TitleDiffers ? list.Title : "",
+                Values = item.StatusDiffers ? StatusValue(list.Status) : new(),
+                Revision = item.RevDiffers ? list.Rev.Trim() : null,
+            });
+            updates++;
         }
 
-        int staged = 0;
-        var refused = new List<string>();
-        var table = _table;
-        if (values.Count > 0 && table is not null)
+        var missing = items.Where(i => i.IsMissing && i.C.List is not null).ToList();
+        if (missing.Count > 0)
         {
-            var byNumber = DeliverablesCompare.Compare(values.Select(v => v.Item), table)
-                .Where(c => c.Model is not null && c.List is not null)
-                .ToDictionary(c => ExcelCompare.NormalizeKey(c.Number), StringComparer.OrdinalIgnoreCase);
-            foreach (var push in values)
+            if (target is null) problems.Add($"{missing.Count} sheet(s) not created: no Revit model is open with Nexus");
+            else
             {
-                if (!byNumber.TryGetValue(ExcelCompare.NormalizeKey(push.Item.Number), out var c))
+                var request = For(target);
+                request.Placeholder = placeholders;
+                foreach (var item in missing)
                 {
-                    refused.Add($"{push.Item.Number}: no longer in the loaded sheets");
-                    continue;
-                }
-                foreach (var columnId in push.ColumnIds)
-                {
-                    string value = columnId == DeliverablesCompare.TitleId ? c.List!.Title
-                        : columnId == DeliverablesCompare.RevId ? c.List!.Rev
-                        : columnId == DeliverablesCompare.DateId ? c.List!.Date
-                        : c.List!.Status;
-                    if (value.Trim().Length == 0) continue; // an empty list cell does not clear the model
-                    var reason = TrySetValue(c.Model!, columnId, value);
-                    if (reason is null) staged++;
-                    else refused.Add($"{c.Number}: {reason}");
+                    var list = item.C.List!;
+                    request.Sheets.Add(new NewSheet
+                    {
+                        Number = list.Number, Name = list.Title, Values = StatusValue(list.Status),
+                        Revision = placeholders || list.Rev.Trim().Length == 0 ? null : list.Rev.Trim(),
+                    });
+                    creates++;
                 }
             }
         }
-        if (refused.Count > 0)
-            parts.Add($"{refused.Count} value(s) not pushed: " + string.Join("; ", refused.Take(4)) + (refused.Count > 4 ? "…" : ""));
+        if (requests.Count == 0) return problems.Count > 0 ? string.Join("; ", problems) + "." : "Nothing to do.";
 
-        if (staged > 0)
-        {
-            // Write them now, with the usual review (one row per change, untick to leave one out).
-            int before = PendingEdits;
-            await ReviewAndApplyAsync();
-            int left = PendingEdits;
-            parts.Insert(0, left == 0 ? $"{staged} value(s) from the list written to the models"
-                : left < before ? $"{before - left} value(s) written; {left} left pending (Review & apply in the main window)"
-                : $"{staged} value(s) staged, not written yet (Review & apply in the main window writes them)");
-        }
-        if (parts.Count == 0) parts.Add("Nothing to push: the models already match the list for the ticked drawings");
-        string message = string.Join(". ", parts) + ".";
-        Status = message;
-        return message;
-    }
+        var what = new List<string>();
+        if (updates > 0) what.Add($"update {updates} sheet(s) with the list's values");
+        if (creates > 0) what.Add($"create {creates} {(placeholders ? "placeholder sheet(s)" : "sheet(s)")} in {target!.Title}");
+        string listed = string.Join(", ", items.Take(12).Select(i => i.Number)) + (items.Count > 12 ? $" and {items.Count - 12} more" : "");
+        if (!Dialogs.Confirm($"{char.ToUpperInvariant(what[0][0])}{what[0][1..]}{(what.Count > 1 ? " and " + what[1] : "")}?",
+                listed + ".\n\nEach model changes in one step: one Undo in Revit reverses it.", "Apply", kind: NoticeKind.Info,
+                owner: Application.Current.MainWindow))
+            return "Nothing changed.";
 
-    /// <summary>Creates sheets for list drawings in <paramref name="target"/>, then reads the sheets again.</summary>
-    private async Task<string> CreateSheetsAsync(IReadOnlyList<Deliverable> items, DocumentNode target)
-    {
-        var statusNames = string.Join("|", _sheetFields.Fields.FirstOrDefault(f => f.Name == "Status")?.Rules
-            .Where(r => r.Host == HostKinds.Revit).SelectMany(r => r.Names) ?? new[] { "Sheet Status" });
-        var request = new CreateSheetsRequest
+        int created = 0, updated = 0;
+        var undo = new List<string>();
+        var log = new List<ChangeLogEntry>();
+        foreach (var (doc, request) in requests)
         {
-            DocumentId = target.Info.Id,
-            Sheets = items.Select(c => new NewSheet
+            try
             {
-                Number = c.Number, Name = c.Title,
-                Values = c.Status.Length > 0 ? new Dictionary<string, string> { [statusNames] = c.Status } : new(),
-            }).ToList(),
-        };
-        CreateSheetsResult result;
-        try
-        {
-            Status = $"Creating {items.Count} sheet(s) in {target.Title}…";
-            result = await target.Agent.Connection.CreateSheetsAsync(request);
+                Status = $"Writing {request.Sheets.Count} sheet(s) to {doc.Title}…";
+                var result = await doc.Agent.Connection.CreateSheetsAsync(request);
+                created += result.Sheets.Count(x => x.Created);
+                updated += result.Sheets.Count(x => x.Updated);
+                if (result.UndoName is { } u && (result.Sheets.Any(x => x.Created || x.Updated))) undo.Add($"{result.DocumentTitle}: \"{u}\"");
+                problems.AddRange(result.Sheets.Where(x => x.Message is not null).Select(x => $"{x.Number}: {x.Message}"));
+                log.AddRange(result.Sheets.Where(x => x.Created || x.Updated).Select(x => new ChangeLogEntry
+                {
+                    TimeUtc = DateTime.UtcNow, User = Environment.UserName, Program = doc.Agent.Connection.Host.Name, File = result.DocumentTitle,
+                    Item = x.Number, Property = "Sheet (from the deliverables list)",
+                    Before = "", After = x.Created ? (request.Placeholder ? "created (placeholder)" : "created") : string.Join(", ", x.Changes),
+                    Status = "Applied",
+                }));
+                HubLog.Info($"{result.DocumentTitle}: deliverables list wrote {result.Sheets.Count(x => x.Created)} new, {result.Sheets.Count(x => x.Updated)} updated sheet(s)");
+            }
+            catch (AgentRequestException ex)
+            {
+                HubLog.Warn($"Writing the deliverables list to {doc.Title} failed: {ex.Error}");
+                problems.Add($"{doc.Title}: nothing written ({ex.Error.Message})");
+            }
         }
-        catch (AgentRequestException ex)
+        if (log.Count > 0) ChangeLog.Append(log);
+        if (created + updated > 0)
         {
-            HubLog.Warn($"Creating sheets in {target.Title} failed: {ex.Error}");
-            return "No sheets were created: " + ex.Error.Message;
-        }
-        int created = result.Sheets.Count(x => x.Created);
-        HubLog.Info($"{result.DocumentTitle}: created {created} sheet(s) with title block {result.TitleBlock}");
-        string message = created > 0
-            ? $"{created} sheet(s) created in {result.DocumentTitle} (title block {result.TitleBlock}; Undo in Revit: \"{result.UndoName}\")"
-            : "no sheets were created";
-        var problems = result.Sheets.Where(x => x.Message is not null).Select(x => $"{x.Number}: {x.Message}").ToList();
-        if (problems.Count > 0) message += ". " + string.Join("; ", problems.Take(5)) + (problems.Count > 5 ? "…" : "");
-        if (created > 0)
-        {
-            // Read again so the new sheets are in the table.
-            if (!target.IsChecked) target.Restore(true);
+            if (target is not null && !target.IsChecked && created > 0) target.Restore(true);
             await LoadAsync(confirm: false);
         }
+        var parts = new List<string>();
+        if (updated > 0) parts.Add($"{updated} sheet(s) updated");
+        if (created > 0) parts.Add($"{created} {(placeholders ? "placeholder sheet(s)" : "sheet(s)")} created");
+        if (parts.Count == 0) parts.Add("Nothing was changed");
+        string message = string.Join(", ", parts) + (undo.Count > 0 ? $" (Undo in Revit: {string.Join("; ", undo)})" : "") + ".";
+        if (problems.Count > 0) message += " " + string.Join("; ", problems.Take(5)) + (problems.Count > 5 ? "…" : "") + ".";
+        Status = message;
         return message;
     }
 
@@ -511,9 +503,9 @@ public sealed partial class MainViewModel
         catch (OperationCanceledException) { return; }
         if (DateTime.UtcNow.Ticks < Interlocked.Read(ref _ignoreExcelSavesUntil) || workbook != WorkbookPath) return;
 
-        if (_deliverables is not null)
+        if (IsDeliverables)
         {
-            await _deliverables.RefreshAsync();
+            await DeliverablesList.RefreshAsync();
             return;
         }
         var table = _table;

@@ -103,6 +103,8 @@ public sealed class DeliverablesWorkbook
     public List<Deliverable> Items { get; } = new();
     /// <summary>Rows on the list without a drawing number (documents not numbered yet): not compared.</summary>
     public int Unnumbered { get; set; }
+    /// <summary>Of those, rows whose Type is a document (specifications, scope of work...), not a drawing.</summary>
+    public int UnnumberedDocuments { get; set; }
     /// <summary>The table Nexus fills (Model Export); null when the workbook has none.</summary>
     public ExcelTableInfo? ModelExport { get; set; }
     public List<string> Warnings { get; } = new();
@@ -329,6 +331,7 @@ public static class Deliverables
             if (number.Length == 0)
             {
                 result.Unnumbered++;
+                if (At(r, DeliverablesLayout.Type).Contains("Document", StringComparison.OrdinalIgnoreCase)) result.UnnumberedDocuments++;
                 continue;
             }
             result.Items.Add(new Deliverable

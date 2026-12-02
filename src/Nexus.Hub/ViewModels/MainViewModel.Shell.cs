@@ -6,6 +6,7 @@ public static class Workspaces
     public const string Home = "Home";
     public const string Data = "Data";
     public const string Connections = "Connections";
+    public const string Deliverables = "Deliverables";
 }
 
 /// <summary>
@@ -25,15 +26,18 @@ public sealed partial class MainViewModel
             Raise(nameof(IsHome));
             Raise(nameof(IsData));
             Raise(nameof(IsConnections));
+            Raise(nameof(IsDeliverables));
             Raise(nameof(WorkspaceTitle));
             _settings.Workspace = value;
             _settings.Save();
+            if (value == Workspaces.Deliverables) _ = DeliverablesList.RefreshIfStaleAsync();
         }
     }
 
     public bool IsHome { get => _workspace == Workspaces.Home; set { if (value) Workspace = Workspaces.Home; } }
     public bool IsData { get => _workspace == Workspaces.Data; set { if (value) Workspace = Workspaces.Data; } }
     public bool IsConnections { get => _workspace == Workspaces.Connections; set { if (value) Workspace = Workspaces.Connections; } }
+    public bool IsDeliverables { get => _workspace == Workspaces.Deliverables; set { if (value) Workspace = Workspaces.Deliverables; } }
 
     /// <summary>The navigation rail shows labels (wide) or icons only.</summary>
     public bool IsRailExpanded
@@ -113,6 +117,7 @@ public sealed partial class MainViewModel
     {
         Workspaces.Home => "Home",
         Workspaces.Connections => "Connections",
+        Workspaces.Deliverables => "Deliverables",
         _ => _dataset?.Title ?? "Data",
     };
 
