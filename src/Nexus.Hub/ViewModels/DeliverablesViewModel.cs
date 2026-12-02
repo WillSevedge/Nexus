@@ -165,8 +165,8 @@ public sealed class DeliverablesViewModel : Observable
         }, () => !_busy);
         ExcelSelectionCommand = new RelayCommand(UseExcelSelectionAsync, () => !_busy && Rows.Count > 0);
         PushCommand = new RelayCommand(PushAsync, () => !_busy && PushCount > 0);
-        TickAllCommand = new RelayCommand(() => { SetPush(VisibleRows(), true); return Task.CompletedTask; });
-        TickNoneCommand = new RelayCommand(() => { SetPush(VisibleRows(), false); return Task.CompletedTask; });
+        TickAllCommand = new RelayCommand(() => { Tick(true); return Task.CompletedTask; });
+        TickNoneCommand = new RelayCommand(() => { Tick(false); return Task.CompletedTask; });
         ExportCommand = new RelayCommand(async () =>
         {
             if (await _main.ExportModelAsync()) Message = _main.Status;
@@ -174,6 +174,9 @@ public sealed class DeliverablesViewModel : Observable
     }
 
     public Window? Window { get; set; }
+
+    /// <summary>Why nothing on the list could be matched (kept so later messages can repeat it).</summary>
+    private string _listNote = "";
 
     public ObservableCollection<DeliverableRow> Rows { get; } = new();
     public ICollectionView View { get; }
@@ -300,6 +303,25 @@ public sealed class DeliverablesViewModel : Observable
 
     private List<DeliverableRow> VisibleRows() => View.Cast<DeliverableRow>().ToList();
 
+    /// <summary>
+    /// Tick all / Tick none on the rows shown. Rows with nothing to push (not on the list, matching, locked) have no
+    /// tick box, so when none of the shown rows can be ticked, say why instead of doing nothing silently.
+    /// </summary>
+    private void Tick(bool push)
+    {
+        var shown = VisibleRows();
+        int tickable = shown.Count(r => r.CanPush);
+        SetPush(shown, push);
+        if (shown.Count == 0) Message = "No rows are shown.";
+        else if (tickable == 0)
+            Message = (_workbook?.Items.Count ?? 0) == 0 && _listNote.Length > 0
+                ? "None of these rows can be ticked: " + _listNote
+                : $"None of the {shown.Count} row(s) shown have anything to push" +
+                  (Filter == NotOnList ? " (sheets that are not on the list are added to the list in Excel, not pushed)." : ".") +
+                  " Choose 'To push' to see the rows that can be ticked.";
+        else Message = push ? $"{tickable} row(s) ticked." : "Nothing ticked.";
+    }
+
     private static void SetPush(IEnumerable<DeliverableRow> rows, bool push)
     {
         foreach (var r in rows) r.Push = push;
@@ -351,11 +373,13 @@ public sealed class DeliverablesViewModel : Observable
                       $"{files} open file{(files == 1 ? "" : "s")}";
             ReadAt = info.ListSheet.Length > 0 ? $"List read from '{info.ListSheet}' as last saved · {DateTime.Now:t}" : $"Read {DateTime.Now:t}";
             var notes = new List<string>(info.Warnings);
+            _listNote = "";
             if (info.Items.Count == 0)
                 // Nothing numbered: say where the numbers come from rather than showing every sheet as "not on list".
                 notes.Add($"The list has no drawing numbers yet{(info.Unnumbered > 0 ? $" ({info.Unnumbered} item(s) without one)" : "")}, so nothing can be " +
                           "matched. Enter the drawings (Dwg. No. and Drawing Title) in the discipline tabs' Drawings section, save the " +
                           "workbook, then Refresh. Drawings are matched by number.");
+            if (info.Items.Count == 0) _listNote = notes[^1];
             else if (info.Unnumbered > 0) notes.Add($"{info.Unnumbered} item(s) on the list have no drawing number yet and are not compared.");
             int locked = Rows.Sum(r => r.Fields.Count(f => f.IsLocked));
             if (locked > 0) notes.Add($"{locked} difference(s) can't be pushed (marked with a lock: hover for why).");
@@ -406,6 +430,7 @@ public sealed class DeliverablesViewModel : Observable
             .ToHashSet();
         if (picked.Count == 0)
         {
+            if (_listNote.Length > 0) { Message = _listNote; return; }
             Message = $"Nothing selected in Excel matches a drawing here. Select rows on '{listSheet}' (or cells with drawing numbers), then try again.";
             return;
         }
