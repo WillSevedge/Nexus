@@ -475,6 +475,19 @@ names must stay unique within a file; swaps are fine), locked. **Add N changes**
 In Revit, several sheet numbers set at once go through temporary numbers first, so swaps and shifted ranges work;
 if one sheet cannot take its number the whole batch is rolled back.
 
+### Placeholder Sheets
+
+CAD disciplines appear in the Revit drawing index through **placeholder sheets**: sheet list rows with no views,
+made with *Insert Data Row* in a sheet list schedule (Revit's own name for them). **Placeholder Sheets** (left menu)
+lists every placeholder sheet of the model that holds the index, and keeps them in step:
+- Without any DWG ticked, each placeholder is listed with its sheet list and discipline values; one that does not
+  appear in the sheet list, or has no discipline, can be fixed with a tick and **Sync**.
+- With the DWGs ticked under Sources (AutoCAD running with Nexus), each DWG sheet is lined up with the placeholder of
+  the same number (or file name): a missing one is created, the name and revision follow the drawing, and a
+  placeholder that has to show a revision becomes a real sheet (placeholders cannot show revisions).
+- The discipline parameter is the shared parameter the index schedules sort by; new or empty ones get the value the
+  model's other sheets with the same number prefix have. Nothing is deleted; a sync is one Undo in Revit.
+
 ### Review & apply
 
 Pending changes are grouped by file and sheet: property, old value (struck through) → new value. Every change,

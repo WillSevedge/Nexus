@@ -336,7 +336,8 @@ public partial class MainWindow : Window
         Action(_vm.ShowDetails ? "Hide the inspector" : "Show the inspector", "\uE8A0", () => _vm.ShowDetails = !_vm.ShowDetails, "Every property of the selected row", "details properties pane panel");
         Action(_vm.IsCompact ? "Comfortable rows" : "Compact rows", "\uE8FD", () => _vm.IsCompact = !_vm.IsCompact, "Table density", "density row height dense");
         Action(_vm.IsRailExpanded ? "Collapse the navigation" : "Expand the navigation", "\uE700", () => _vm.IsRailExpanded = !_vm.IsRailExpanded, "", "rail sidebar menu");
-        Command("Sheet index (dummy sheets for CAD drawings)", "\uE8A5", _vm.SheetIndexCommand, "Keep Revit dummy sheets matched to their DWGs", "index dummy placeholder sheet list revision cad dwg");
+        Action("Connect Claude (AI assistants)…", "\uE8F2", () => OnConnectClaude(this, new RoutedEventArgs()), "", "mcp ai assistant claude");
+        Command("Placeholder Sheets", "\uE8A5", _vm.SheetIndexCommand, "Placeholder sheets (Insert Data Row) kept matched to their DWGs", "sheet index dummy placeholder data row sheet list revision cad dwg");
         Action("Search the table", "\uE721", () => { SearchBox.Focus(); SearchBox.SelectAll(); }, "Ctrl+F", "filter find");
 
         foreach (var d in _vm.Datasets)

@@ -2,13 +2,13 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Nexus.Hub.ViewModels"
-        Title="Sheet index — dummy sheets" Height="780" Width="1400" MinWidth="980" MinHeight="520" WindowStartupLocation="CenterOwner"
+        Title="Placeholder Sheets" Height="780" Width="1400" MinWidth="980" MinHeight="520" WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False" Icon="Assets/Nexus.ico"
         Background="{DynamicResource Nexus.Background}" Foreground="{DynamicResource Nexus.Text}"
         FontFamily="{StaticResource Nexus.Font}" FontSize="{StaticResource Nexus.FontSize.Body}">
   <!--
-    Every open DWG next to its dummy sheet in the Revit model that holds the drawing index. Ticked rows are synced in
-    one transaction: the dummy sheet is created, a placeholder becomes a real sheet (placeholders cannot show
+    Every placeholder sheet of the Revit model that holds the drawing index, next to the open DWG with its number. Ticked rows are synced in
+    one transaction: the placeholder sheet is created, a placeholder becomes a real sheet (placeholders cannot show
     revisions), and it gets the drawing's name and revision, "Appears In Sheet List" and the discipline value.
   -->
   <Window.Resources>
@@ -37,9 +37,9 @@
         </StackPanel>
       </Button>
       <StackPanel>
-        <TextBlock Text="Sheet index" Style="{StaticResource Nexus.Text.Heading}" />
+        <TextBlock Text="Placeholder Sheets" Style="{StaticResource Nexus.Text.Heading}" />
         <TextBlock Text="{Binding Summary}" Style="{StaticResource Nexus.Text.Secondary}" Margin="0,4,0,0" />
-        <TextBlock Text="CAD drawings appear in the Revit drawing index through dummy sheets. Nexus keeps each dummy sheet matched to its DWG: number, name, revision, sheet list and discipline."
+        <TextBlock Text="Every placeholder sheet in the model (made with Insert Data Row in a sheet list schedule, or here). CAD drawings appear in the Revit drawing index through them: with the DWGs ticked under Sources, Nexus keeps each one matched to its drawing: number, name, revision, sheet list and discipline."
                    Style="{StaticResource Nexus.Text.Caption}" Margin="0,2,0,0" TextWrapping="Wrap" />
       </StackPanel>
     </DockPanel>
@@ -50,15 +50,15 @@
         <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
           <TextBlock Text="Index model" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Nexus.Text.Secondary}" />
           <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Title" MinWidth="240"
-                    ToolTip="The Revit model with the G sheets (the drawing index) and the dummy sheets" />
+                    ToolTip="The Revit model with the G sheets (the drawing index) and the placeholder sheets" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,0,24,0">
           <TextBlock Text="Discipline parameter" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Nexus.Text.Secondary}" />
           <ComboBox ItemsSource="{Binding Disciplines}" SelectedItem="{Binding Discipline}" MinWidth="200"
-                    ToolTip="The shared text parameter the index schedules sort by. New dummy sheets get the value the model's other sheets with the same number prefix have." />
+                    ToolTip="The shared text parameter the index schedules sort by. New placeholder sheets get the value the model's other sheets with the same number prefix have." />
         </StackPanel>
-        <CheckBox IsChecked="{Binding NoTitleBlock}" Content="New dummy sheets without a title block" VerticalAlignment="Center"
-                  ToolTip="Dummy sheets are only listed in the index, never printed from Revit" />
+        <CheckBox IsChecked="{Binding NoTitleBlock}" Content="New sheets without a title block" VerticalAlignment="Center"
+                  ToolTip="These sheets are only listed in the index, never printed from Revit" />
       </WrapPanel>
     </Border>
 
@@ -86,7 +86,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <Button Command="{Binding SyncCommand}" Style="{StaticResource Nexus.PrimaryButton}"
-                  ToolTip="Create or update the ticked dummy sheets in the index model (one Undo in Revit)">
+                  ToolTip="Create or update the ticked placeholder sheets in the index model (one Undo in Revit)">
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="&#xE895;" Style="{StaticResource Glyph}" FontSize="13" />
               <TextBlock Text="{Binding SyncText}" Margin="8,0,0,0" />
@@ -118,7 +118,7 @@
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate DataType="{x:Type vm:IndexRow}">
                   <CheckBox IsChecked="{Binding Push, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Tick}"
-                            Visibility="{Binding CanPush, Converter={StaticResource BoolToVis}}" ToolTip="Sync this dummy sheet" />
+                            Visibility="{Binding CanPush, Converter={StaticResource BoolToVis}}" ToolTip="Sync this placeholder sheet" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -146,7 +146,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Dummy sheet in Revit" Width="1.4*" MinWidth="220" SortMemberPath="SheetName">
+            <DataGridTemplateColumn Header="Placeholder sheet in Revit" Width="1.4*" MinWidth="220" SortMemberPath="SheetName">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate DataType="{x:Type vm:IndexRow}">
                   <DockPanel Margin="10,6" VerticalAlignment="Center">
@@ -177,7 +177,7 @@
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate DataType="{x:Type vm:IndexRow}">
                   <TextBlock Text="{Binding Discipline}" Style="{StaticResource Cell}"
-                             ToolTip="The sheet's value; in brackets, the value a new or empty dummy sheet gets" />
+                             ToolTip="The sheet's value; in brackets, the value a new or empty placeholder sheet gets" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
