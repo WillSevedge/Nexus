@@ -102,12 +102,15 @@ internal sealed class HubInstance : IDisposable
         {
             StopRunningHub();
 
-            // A published Nexus.exe is one self-contained file; a Visual Studio build is a folder of files.
+            // A published Nexus.exe is one file with the program in it, plus WPF's few native DLLs beside it (kept out of
+            // the exe on purpose: an exe that unpacks them into %TEMP% breaks when Windows cleans the temp folder, or on
+            // PCs that block running files from it). A Visual Studio build is a folder of files.
             bool singleFile = !File.Exists(Path.Combine(sourceDir, "Nexus.dll"));
+            string exeDir = Path.GetDirectoryName(Environment.ProcessPath!)!;
             // The MCP server for AI assistants (nexus-mcp.exe) is published next to Nexus.exe and installed with it.
             var files = singleFile
-                ? new[] { Environment.ProcessPath!, Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!, "nexus-mcp.exe") }
-                    .Where(File.Exists).ToArray()
+                ? new[] { Environment.ProcessPath!, Path.Combine(exeDir, "nexus-mcp.exe") }.Where(File.Exists)
+                    .Concat(Directory.EnumerateFiles(exeDir, "*.dll", SearchOption.TopDirectoryOnly)).ToArray()
                 : Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories).ToArray();
             string root = singleFile ? Path.GetDirectoryName(Environment.ProcessPath!)! : sourceDir;
 

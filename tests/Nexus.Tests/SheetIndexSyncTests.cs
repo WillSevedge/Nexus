@@ -89,6 +89,25 @@ public sealed class SheetIndexSyncTests
     }
 
     [Fact]
+    public void Every_placeholder_sheet_is_listed_also_without_an_open_drawing()
+    {
+        // Made with Insert Data Row in a sheet list schedule: no DWG is open with these numbers.
+        var plan = Plan(Revit(
+            RevitSheet("PR-4015", "UNNAMED", "", true, "PROCESS", placeholder: true),
+            RevitSheet("PR-4016", "UNNAMED", "", false, "", placeholder: true),
+            RevitSheet("PR-1001", "P&ID", "0", true, "PROCESS")));
+        var byNumber = plan.ToDictionary(r => r.Number);
+
+        Assert.Equal(new[] { "PR-4015", "PR-4016" }, plan.Select(r => r.Number).OrderBy(n => n)); // real sheets are not listed
+        Assert.True(byNumber["PR-4015"].InSync);
+        Assert.Null(byNumber["PR-4015"].Drawing);
+        Assert.Equal(new[] { IndexAction.ShowInList, IndexAction.SetDiscipline }, byNumber["PR-4016"].Actions);
+        Assert.Equal("PROCESS", byNumber["PR-4016"].NewDiscipline);
+        var request = SheetIndexSync.ToRequest(byNumber["PR-4016"], Discipline);
+        Assert.Equal(("", true), (request.Name, request.ShowInSheetList)); // no drawing: the name is left alone
+    }
+
+    [Fact]
     public void Requests_carry_only_what_is_needed()
     {
         var plan = Plan(

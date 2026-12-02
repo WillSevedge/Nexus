@@ -351,10 +351,10 @@
               </StackPanel>
             </Button>
             <Button Style="{StaticResource Nexus.RailButton}" Command="{Binding SheetIndexCommand}"
-                    ToolTip="Sheet index: keep the Revit dummy sheets for CAD drawings matched to their DWGs">
+                    ToolTip="Placeholder Sheets: the model's placeholder sheets (Insert Data Row), kept matched to their DWGs and in the drawing index">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8A5;" Style="{StaticResource RailGlyph}" />
-                <TextBlock Text="Sheet index" Style="{StaticResource RailLabel}" />
+                <TextBlock Text="Placeholder Sheets" Style="{StaticResource RailLabel}" />
               </StackPanel>
             </Button>
             <Button Style="{StaticResource Nexus.RailButton}" Click="OnOpenHealth"
@@ -1007,7 +1007,7 @@
                     <MenuItem Header="Print &amp; PDF…" Click="OnPrint" />
                     <MenuItem Header="Rename &amp; Renumber…" Click="OnRename" InputGestureText="Ctrl+R" />
                     <MenuItem Header="Markups…" Click="OnMarkups" />
-                    <MenuItem Header="Sheet index (dummy sheets)…" Command="{Binding SheetIndexCommand}" />
+                    <MenuItem Header="Placeholder Sheets…" Command="{Binding SheetIndexCommand}" />
                     <MenuItem Header="History and snapshots…" Click="OnHistory" />
                     <MenuItem Header="Sheet health" Click="OnOpenHealth" />
                     <Separator />

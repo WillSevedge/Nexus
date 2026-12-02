@@ -17,6 +17,11 @@
     <ApplicationIcon>Assets\Nexus.ico</ApplicationIcon>
     <Product>Nexus</Product>
     <AssemblyTitle>Nexus hub</AssemblyTitle>
+    <!-- Published as one Nexus.exe with WPF's native DLLs (wpfgfx, PresentationNative, D3DCompiler, vcruntime) beside
+         it, not inside it: an exe that unpacks them into %TEMP% at start fails to open its window once Windows has
+         cleaned the temp folder (the hub runs for days in the tray), and on PCs that block running files from %TEMP%.
+         Set here so every publish gets it; the install copies the DLLs with the exe. -->
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
     <!-- WPF types (Application, MessageBox, Color...) win; WinForms is only used by name. -->

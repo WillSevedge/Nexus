@@ -7,11 +7,15 @@ namespace Nexus.Hub.Core;
 /// <summary>What a dummy sheet needs to match its drawing.</summary>
 public enum IndexAction { Create, MakeSheet, Rename, SetRevision, ShowInList, SetDiscipline }
 
-/// <summary>One drawing made in another program (a DWG) next to its dummy sheet in the Revit model that holds the drawing index.</summary>
+/// <summary>
+/// One placeholder sheet of the Revit model that holds the drawing index, with the drawing made in another program (a
+/// DWG) it stands for, when that drawing is open.
+/// </summary>
 public sealed class IndexSyncRow
 {
     public string Number { get; init; } = "";
-    public required TableRow Drawing { get; init; }
+    /// <summary>The DWG sheet it stands for; null when no open drawing has its number (the sheet is listed all the same).</summary>
+    public TableRow? Drawing { get; init; }
     public TableRow? Sheet { get; init; }
     public string DrawingName { get; init; } = "";
     public string DrawingRev { get; init; } = "";
@@ -112,7 +116,7 @@ public static class SheetIndexSync
                 DrawingRev = drawingRev,
                 SheetName = sheet is null ? "" : Text(sheet, NameId),
                 SheetRev = sheet is null ? "" : Rev(Text(sheet, RevisionId)),
-                IsPlaceholder = sheet?.ItemType.Contains("Placeholder", StringComparison.OrdinalIgnoreCase) == true,
+                IsPlaceholder = sheet is not null && IsPlaceholderSheet(sheet),
                 InSheetList = sheet is null ? null : InList(sheet),
                 Discipline = sheet is null || string.IsNullOrWhiteSpace(disciplineParameter) ? "" : Discipline(sheet, disciplineParameter!),
                 NewDiscipline = newDiscipline,
@@ -130,6 +134,29 @@ public static class SheetIndexSync
                 if (row.InSheetList == false) row.Actions.Add(IndexAction.ShowInList);
                 if (row.Discipline.Length == 0 && newDiscipline.Length > 0) row.Actions.Add(IndexAction.SetDiscipline);
             }
+            result.Add(row);
+        }
+
+        // Every placeholder sheet of the model is listed, also when no open drawing has its number (made with
+        // Insert Data Row in a sheet list schedule, or for a drawing that is not open): it can still need to appear in
+        // the sheet list and to get its discipline.
+        foreach (var (key, sheet) in sheets)
+        {
+            if (seen.Contains(key) || !IsPlaceholderSheet(sheet)) continue;
+            string number = Text(sheet, SheetFieldMap.NumberColumnId).Trim();
+            var row = new IndexSyncRow
+            {
+                Number = number,
+                SheetName = Text(sheet, NameId),
+                SheetRev = Rev(Text(sheet, RevisionId)),
+                Sheet = sheet,
+                IsPlaceholder = true,
+                InSheetList = InList(sheet),
+                Discipline = string.IsNullOrWhiteSpace(disciplineParameter) ? "" : Discipline(sheet, disciplineParameter!),
+                NewDiscipline = disciplineByPrefix.TryGetValue(Prefix(number), out var v) ? v : "",
+            };
+            if (row.InSheetList == false) row.Actions.Add(IndexAction.ShowInList);
+            if (row.Discipline.Length == 0 && row.NewDiscipline.Length > 0) row.Actions.Add(IndexAction.SetDiscipline);
             result.Add(row);
         }
         return result.OrderBy(r => r.InSync).ThenBy(r => r.Number, NaturalComparer.Instance).ToList();
@@ -155,7 +182,7 @@ public static class SheetIndexSync
 
     public static string Describe(IndexAction action, IndexSyncRow row) => action switch
     {
-        IndexAction.Create => "Create the dummy sheet",
+        IndexAction.Create => "Create the placeholder sheet",
         IndexAction.MakeSheet => "Make the placeholder a sheet (for its revision)",
         IndexAction.Rename => $"Rename to \"{row.DrawingName}\"",
         IndexAction.SetRevision => $"Show revision {row.DrawingRev}",
@@ -163,6 +190,8 @@ public static class SheetIndexSync
         IndexAction.SetDiscipline => $"Discipline \"{row.NewDiscipline}\"",
         _ => action.ToString(),
     };
+
+    public static bool IsPlaceholderSheet(TableRow sheet) => sheet.ItemType.Contains("Placeholder", StringComparison.OrdinalIgnoreCase);
 
     private static string Text(TableRow row, string id) => row.Values.TryGetValue(id, out var p) ? p.Value ?? "" : "";
 
