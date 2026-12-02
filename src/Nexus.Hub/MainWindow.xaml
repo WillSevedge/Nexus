@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:Nexus.Hub.ViewModels"
+        xmlns:local="clr-namespace:Nexus.Hub"
         x:Name="Root"
         Title="Nexus" Height="900" Width="1560" MinWidth="900" MinHeight="560" WindowStartupLocation="CenterScreen"
         Icon="Assets/Nexus.ico"
@@ -383,13 +384,13 @@
             <Rectangle Height="1" Margin="16,8,16,8" Fill="{DynamicResource Nexus.Border}" />
             <TextBlock Text="PROJECT" Style="{StaticResource Nexus.Text.Overline}" Margin="20,0,0,4"
                        Visibility="{Binding IsRailExpanded, Converter={StaticResource BoolToVis}}" />
-            <Button Style="{StaticResource Nexus.RailButton}" Command="{Binding CompareExcelCommand}"
-                    ToolTip="Deliverables: compare the Excel deliverables list with the models, and push the list into them">
+            <RadioButton GroupName="Workspace" Style="{StaticResource Nexus.RailItem}" IsChecked="{Binding IsDeliverables}"
+                         ToolTip="Deliverables: the Excel deliverables list next to the models; update or create the Revit sheets (Ctrl+4)">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE9F9;" Style="{StaticResource RailGlyph}" />
                 <TextBlock Text="Deliverables" Style="{StaticResource RailLabel}" />
               </StackPanel>
-            </Button>
+            </RadioButton>
             <Button Style="{StaticResource Nexus.RailButton}" Click="OnHistory"
                     ToolTip="History: snapshots and every change applied with Nexus">
               <StackPanel Orientation="Horizontal">
@@ -401,6 +402,10 @@
         </ScrollViewer>
       </DockPanel>
     </Border>
+
+    <!-- ===================== Deliverables ===================== -->
+    <local:DeliverablesPage Grid.Column="1" DataContext="{Binding DeliverablesList}"
+                            Visibility="{Binding DataContext.IsDeliverables, ElementName=Root, Converter={StaticResource BoolToVis}}" />
 
     <!-- ===================== Home ===================== -->
     <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"

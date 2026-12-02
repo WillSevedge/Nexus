@@ -57,6 +57,9 @@ public partial class MainWindow : Window
         InputBindings.Add(new KeyBinding(new RelayCommand(() => { _vm.IsHome = true; return Task.CompletedTask; }), Key.D1, ModifierKeys.Control));
         InputBindings.Add(new KeyBinding(new RelayCommand(() => { _vm.IsData = true; return Task.CompletedTask; }), Key.D2, ModifierKeys.Control));
         InputBindings.Add(new KeyBinding(new RelayCommand(() => { _vm.IsConnections = true; return Task.CompletedTask; }), Key.D3, ModifierKeys.Control));
+        InputBindings.Add(new KeyBinding(new RelayCommand(() => { _vm.IsDeliverables = true; return Task.CompletedTask; }), Key.D4, ModifierKeys.Control));
+        // Back from Excel: read the deliverables list again (typed changes show without saving).
+        Activated += (_, _) => { if (_vm.IsDeliverables) _ = _vm.DeliverablesList.RefreshIfStaleAsync(); };
 
         // The explorer (sources and views) takes no room until a program is connected.
         _vm.PropertyChanged += (_, e) =>

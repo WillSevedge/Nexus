@@ -577,31 +577,30 @@ standard annotations), each page, and what the file says about itself. The files
 The workbook (e.g. the Budget Tool) is the **source of truth**. Nexus reads its deliverables list and writes only
 one place in it: the **Model Export** tab.
 
-1. **Choose…** on the Excel card (bottom left) picks the workbook. Use it again to switch to another workbook.
-2. **Compare** opens the deliverables list next to the model, lined up by drawing number:
-   - the list's Title, Rev, Date and Status sit beside the model's Sheet Name, Rev, Rev Date and Status, with
-     the program and file each sheet comes from. Values that differ are highlighted on both sides;
-   - each drawing is *Match*, *Differs*, *Not in model* or *Not on list* (a model sheet missing from the list).
-     *Show* filters them.
-3. **Match model to list**: select drawings in the window (click, Ctrl/Shift+click, Ctrl+A), or select them in
-   Excel and click **Excel selection**. Excel selection takes rows on the Deliverables List, or any cells
-   holding drawing numbers. Then click **Match model to list**:
-   - **Not in model**: each becomes a new sheet in the Revit model chosen under *New sheets go in*. It gets the
-     number, name and status from the list, and the title block the model's sheets use most. Nexus asks first.
-     It is one undo step in Revit;
-   - **Differs**: the list's values go into the main table (yellow), to write with *Review & apply*. In Revit,
-     Rev and its date come from the sheet's revisions, so Nexus says when it can't set them. An empty cell on
-     the list never clears a model value;
-   - **Not on list**: left alone. Add the drawing to the list in Excel if it belongs there.
+1. **Choose…** on the Excel card (Connections) picks the workbook. Use it again to switch to another workbook.
+2. **Deliverables** in the left menu (Ctrl+4) shows the list next to the models, one row per drawing, lined up
+   by Dwg/Doc No.:
+   - **Differs**: the Revit sheet has another title, status or rev than the list. The list's value is bold; hover
+     shows the model's. Action: *Update*;
+   - **Missing**: on the list, not in any open model. Action: *Create*;
+   - **Match**: nothing to do;
+   - **Differs (DWG)**: a DWG's title block differs. DWGs are compared only, never written.
 
-   **List columns…** sets where the list is: the worksheet, the header row and the column of each field
-   (drawing number, title, rev, date, status, discipline, type), with a preview of what Nexus reads. It is kept
-   per workbook; **Find automatically** goes back to finding the list by its headers (*Dwg/Doc No.*, *Rev.*,
-   *Date*, *Status*, *Drawing Title…*, on the *Deliverables List* tab when there is one). While the workbook is
-   open in Excel the list is read from Excel itself, unsaved changes included; otherwise as last saved. The
-   line under the title says which, and which column the numbers came from. Items without a drawing number
-   are not compared.
-4. **Export to Model** fills the `ModelExport` table: one row per sheet, sorted by program then sheet number.
+   Tick rows (the header box ticks all; Space ticks the selected rows) and click **Update n · Create n in Revit**.
+   Missing drawings become **placeholder sheets** by default (like *Insert Data Row*), or sheets with the title
+   block the model uses most. Each model changes in one step: one Undo in Revit reverses it. An empty cell on the
+   list never clears a model value. Placeholder sheets keep no revisions in Revit, so their Rev and Date are not
+   compared.
+
+   Only the list counts: sheets in the models that are not on the list are hidden behind a link at the bottom.
+   Rows whose Type is *Document* (specifications, scope of work, estimates) are skipped, as are rows without a
+   Dwg/Doc No. When the list has no drawings yet, the page says so.
+
+   The list is read live from Excel while the workbook is open there (typed changes count, no save needed), and
+   again whenever the page shows, the hub comes back to the front, or the workbook is saved. The line under the
+   title says where it was read from. **⚙ › List columns…** picks the worksheet, header row and columns when
+   automatic detection gets it wrong (kept per workbook; *Find automatically* goes back).
+3. **⚙ › Export models → Model Export tab** fills the `ModelExport` table: one row per sheet, sorted by program then sheet number.
    Source is the program, and the other columns are matched by name (Sheet Number, Sheet Name, Rev, Rev Date,
    Status). Formula columns (*On Deliverables List?*) are left to Excel, and the table grows as needed.
    - If the workbook is open in Excel, Nexus writes into Excel itself; save it there. Otherwise the file is
@@ -610,8 +609,8 @@ one place in it: the **Model Export** tab.
      replaces it.
    - Files that are not open keep their rows, so opening one model doesn't erase the others' sheets.
    - The first export asks before replacing rows Nexus did not put there.
-5. Nexus watches the workbook. When it is saved, an open comparison refreshes. Otherwise the info bar says how
-   many drawings differ and offers *Compare…*.
+4. Nexus watches the workbook. When it is saved, the Deliverables page refreshes. On another page the info bar
+   says how many drawings differ and offers *Compare…*.
 
 **Excel ▾ → Export this view to Excel…** saves the grid as shown (columns, filter and sort) to a new formatted workbook.
 **⋯** has the CSV and JSON exports.

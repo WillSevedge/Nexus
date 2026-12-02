@@ -1,0 +1,248 @@
+<UserControl x:Class="Nexus.Hub.DeliverablesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:Nexus.Hub.ViewModels">
+  <!--
+    Deliverables: the Excel deliverables list (the source of truth) next to the open models. One table, one status
+    per drawing, one action: Update the Revit sheet with the list's values, or Create the missing sheet (placeholder
+    sheets by default). DWGs are compared only. The list is read live from Excel and again whenever this page shows.
+  -->
+  <UserControl.Resources>
+    <Style x:Key="Tick" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <!-- A value cell: bold when the model differs (hover shows the model's value). -->
+    <Style x:Key="Value" TargetType="TextBlock">
+      <Setter Property="Margin" Value="10,7" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+  </UserControl.Resources>
+
+  <DockPanel Margin="28,22,28,16">
+    <!-- Header -->
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+        <Button Command="{Binding RefreshCommand}" Style="{StaticResource Nexus.CommandButton}" ToolTip="Read the list and the models again">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE72C;" Style="{StaticResource Glyph}" FontSize="13" />
+            <TextBlock Text="Refresh" Margin="8,0,0,0" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="MoreButton" Click="OnMore" Style="{StaticResource Nexus.CommandButton}" Margin="4,0,0,0" ToolTip="List columns, workbook, Model Export">
+          <TextBlock Text="&#xE713;" Style="{StaticResource Glyph}" FontSize="14" />
+        </Button>
+      </StackPanel>
+      <StackPanel>
+        <TextBlock Text="Deliverables" Style="{StaticResource Nexus.Text.Heading}" />
+        <TextBlock Margin="0,4,0,0" Style="{StaticResource Nexus.Text.Secondary}" TextTrimming="CharacterEllipsis">
+          <Run Text="{Binding WorkbookName, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource Nexus.Text}" />
+          <Run Text="  ·  " />
+          <Run Text="{Binding Source, Mode=OneWay}" />
+        </TextBlock>
+        <TextBlock Text="{Binding Summary}" Margin="0,6,0,0" FontWeight="SemiBold" />
+      </StackPanel>
+    </DockPanel>
+
+    <!-- Action bar -->
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource Nexus.Card}" Padding="16,12" Margin="0,12,0,0">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Command="{Binding ApplyCommand}" Style="{StaticResource Nexus.PrimaryButton}"
+                  ToolTip="Update the ticked Revit sheets with the list's values and create the ticked missing ones. One Undo per model.">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE898;" Style="{StaticResource Glyph}" FontSize="13" />
+              <TextBlock Text="{Binding ApplyText}" Margin="8,0,0,0" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+          <StackPanel Orientation="Horizontal" Visibility="{Binding HasCreates, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="Missing drawings become" VerticalAlignment="Center" Margin="0,0,10,0" Style="{StaticResource Nexus.Text.Secondary}" />
+            <RadioButton Content="Placeholder sheets" IsChecked="{Binding Placeholders}" GroupName="SheetKind" VerticalAlignment="Center" Margin="0,0,12,0"
+                         ToolTip="Like Revit's Insert Data Row: listed in sheet schedules, no title block or views (no revisions)" />
+            <RadioButton Content="Sheets with a title block" IsChecked="{Binding UseTitleBlock}" GroupName="SheetKind" VerticalAlignment="Center" Margin="0,0,16,0"
+                         ToolTip="Real sheets with the title block the model's sheets use most; the list's Rev is shown on them" />
+            <TextBlock Text="in" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource Nexus.Text.Secondary}" />
+            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Title" MinWidth="220"
+                      Visibility="{Binding HasManyTargets, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Text="{Binding TargetText}" VerticalAlignment="Center" FontWeight="SemiBold"
+                       Visibility="{Binding HasOneTarget, Converter={StaticResource BoolToVis}}" />
+          </StackPanel>
+          <TextBlock Text="{Binding Message}" Style="{StaticResource Nexus.Text.Caption}" TextWrapping="Wrap" Margin="0,6,0,0" MaxHeight="64" />
+          <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <TextBlock Text="{Binding Footnote}" Style="{StaticResource Nexus.Text.Caption}" Margin="0,0,12,0" />
+            <TextBlock Style="{StaticResource Nexus.Text.Caption}">
+              <Hyperlink Command="{Binding ToggleNotOnListCommand}"><Run Text="{Binding NotOnListText, Mode=OneWay}" /></Hyperlink>
+            </TextBlock>
+          </StackPanel>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- The list -->
+    <Border Style="{StaticResource Nexus.Card}" ClipToBounds="True">
+      <Grid>
+        <DataGrid x:Name="Grid" ItemsSource="{Binding View}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource Nexus.Border}"
+                  BorderThickness="0" Background="Transparent" RowBackground="Transparent" ColumnHeaderHeight="36"
+                  EnableRowVirtualization="True" SelectionUnit="FullRow" SelectionMode="Extended" IsReadOnly="True" FrozenColumnCount="2"
+                  KeyDown="OnGridKeyDown">
+          <DataGrid.Resources>
+            <Style TargetType="DataGridCell" BasedOn="{StaticResource Nexus.GridCell}">
+              <Setter Property="Padding" Value="0" />
+            </Style>
+            <Style TargetType="DataGridRow" BasedOn="{StaticResource Nexus.GridRow}" />
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource Nexus.GridColumnHeader}" />
+          </DataGrid.Resources>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Width="44" CanUserResize="False" CanUserSort="False">
+              <DataGridTemplateColumn.Header>
+                <CheckBox Style="{StaticResource Tick}" IsThreeState="True" ToolTip="Tick every row that can be updated or created"
+                          IsChecked="{Binding DataContext.AllTicked, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+              </DataGridTemplateColumn.Header>
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <CheckBox IsChecked="{Binding Tick, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Tick}"
+                            Visibility="{Binding CanTick, Converter={StaticResource BoolToVis}}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Dwg No." Width="120" SortMemberPath="Number">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <StackPanel Margin="10,5" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Number}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Discipline}" Style="{StaticResource Nexus.Text.Caption}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Title" Width="2*" MinWidth="240" SortMemberPath="Title">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <TextBlock Text="{Binding Title}" ToolTip="{Binding TitleTip}" ToolTipService.IsEnabled="{Binding TitleDiffers}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Value}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding TitleDiffers}" Value="True"><Setter Property="FontWeight" Value="Bold" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Rev" Width="70" SortMemberPath="Rev">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <TextBlock Text="{Binding Rev}" ToolTip="{Binding RevTip}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Value}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding RevDiffers}" Value="True"><Setter Property="FontWeight" Value="Bold" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Date" Width="100" SortMemberPath="Date">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <TextBlock Text="{Binding Date}" ToolTip="{Binding DateTip}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Value}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding DateDiffers}" Value="True"><Setter Property="FontWeight" Value="Bold" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Status" Width="100" SortMemberPath="Status">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <TextBlock Text="{Binding Status}" ToolTip="{Binding StatusTip}">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Value}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding StatusDiffers}" Value="True"><Setter Property="FontWeight" Value="Bold" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="State" Width="120" SortMemberPath="State">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <Border CornerRadius="10" Padding="8,2" Margin="8,0" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="{Binding StateTip}">
+                    <Border.Style>
+                      <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource Nexus.SuccessSubtle}" />
+                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Nexus.Success}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding State}" Value="Differs">
+                            <Setter Property="Background" Value="{DynamicResource Nexus.WarningSubtle}" />
+                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Nexus.Warning}" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding State}" Value="Differs (DWG)">
+                            <Setter Property="Background" Value="{DynamicResource Nexus.WarningSubtle}" />
+                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Nexus.Warning}" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding State}" Value="Missing">
+                            <Setter Property="Background" Value="{DynamicResource Nexus.InfoSubtle}" />
+                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Nexus.Info}" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding State}" Value="Not on list">
+                            <Setter Property="Background" Value="{DynamicResource Nexus.SurfaceAlt}" />
+                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Nexus.TextSecondary}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding State}" FontSize="{StaticResource Nexus.FontSize.Small}" FontWeight="SemiBold" />
+                  </Border>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="Action" Width="80" SortMemberPath="Action">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <TextBlock Text="{Binding Action}" Style="{StaticResource Value}" Foreground="{DynamicResource Nexus.Accent}" FontWeight="SemiBold" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="In the model" Width="1*" MinWidth="180" SortMemberPath="InModel">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate DataType="{x:Type vm:DeliverableItem}">
+                  <TextBlock Text="{Binding InModel}" Style="{StaticResource Value}" ToolTip="{Binding InModel}" Foreground="{DynamicResource Nexus.TextSecondary}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+
+        <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" Height="3"
+                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+
+        <!-- Nothing to compare: say exactly why -->
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="480"
+                    Visibility="{Binding ShowEmpty, Converter={StaticResource BoolToVis}}">
+          <TextBlock Text="&#xE9F9;" Style="{StaticResource Glyph}" FontSize="36" HorizontalAlignment="Center" Foreground="{DynamicResource Nexus.TextTertiary}" />
+          <TextBlock Text="{Binding EmptyTitle}" Style="{StaticResource Nexus.Text.Section}" HorizontalAlignment="Center" Margin="0,10,0,4" />
+          <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Nexus.Text.Secondary}" TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </DockPanel>
+</UserControl>

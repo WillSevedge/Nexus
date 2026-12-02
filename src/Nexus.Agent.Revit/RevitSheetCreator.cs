@@ -28,9 +28,9 @@ internal sealed class RevitSheetCreator : ISheetCreator<Document>
         var sheets = new Dictionary<string, ViewSheet>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>())
             if (!sheets.ContainsKey(s.SheetNumber)) sheets[s.SheetNumber] = s;
-        var titleBlock = request.NoTitleBlock ? null : TitleBlock(doc);
+        var titleBlock = request.NoTitleBlock || request.Placeholder ? null : TitleBlock(doc);
         var revisions = request.Sheets.Any(s => !string.IsNullOrWhiteSpace(s.Revision)) ? RevisionsOnSheets.ProjectRevisions(doc) : new List<Revision>();
-        result.TitleBlock = titleBlock is null ? "none" : $"{titleBlock.FamilyName}: {titleBlock.Name}";
+        result.TitleBlock = request.Placeholder ? "placeholder sheets" : titleBlock is null ? "none" : $"{titleBlock.FamilyName}: {titleBlock.Name}";
 
         bool sync = request.Sheets.Any(s => s.Update);
         string undoName = sync ? $"Nexus: sync {request.Sheets.Count} sheet(s)"
@@ -74,7 +74,7 @@ internal sealed class RevitSheetCreator : ISheetCreator<Document>
                     var sheet = original;
                     if (sheet is null)
                     {
-                        sheet = NewSheet(doc, titleBlock, number);
+                        sheet = request.Placeholder ? NewPlaceholder(doc, number) : NewSheet(doc, titleBlock, number);
                         sheets[number] = sheet;
                         r.Created = true;
                     }
@@ -112,7 +112,7 @@ internal sealed class RevitSheetCreator : ISheetCreator<Document>
                     }
                     var notes = new List<string>();
                     if (missing.Count > 0) notes.Add("Not set (the sheet has no such text parameter): " + string.Join(", ", missing));
-                    if (!string.IsNullOrWhiteSpace(wanted.Revision) && ShowRevision(sheet, wanted.Revision!.Trim(), revisions, r) is { } why) notes.Add(why);
+                    if (!string.IsNullOrWhiteSpace(wanted.Revision) && !sheet.IsPlaceholder && ShowRevision(sheet, wanted.Revision!.Trim(), revisions, r) is { } why) notes.Add(why);
                     if (notes.Count > 0) r.Message = string.Join(". ", notes);
 
                     r.Id = sheet.UniqueId;
@@ -160,6 +160,13 @@ internal sealed class RevitSheetCreator : ISheetCreator<Document>
         }
         result.UndoName = undoName;
         return result;
+    }
+
+    private static ViewSheet NewPlaceholder(Document doc, string number)
+    {
+        var sheet = ViewSheet.CreatePlaceholder(doc);
+        sheet.SheetNumber = number;
+        return sheet;
     }
 
     private static ViewSheet NewSheet(Document doc, FamilySymbol? titleBlock, string number)

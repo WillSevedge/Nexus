@@ -645,6 +645,8 @@ public sealed partial class MainViewModel : Observable
             RaiseEmptyState();
         }
         ShowResults(dataset);
+        // The Deliverables page compares with these sheets: read it again when they change.
+        if (IsDeliverables) _ = DeliverablesList.RefreshIfStaleAsync();
     }
 
     // ------------------------------------------------------------------ progress and cancel
