@@ -167,6 +167,7 @@ public sealed class DeliverablesViewModel : Observable
         PushCommand = new RelayCommand(PushAsync, () => !_busy && PushCount > 0);
         TickAllCommand = new RelayCommand(() => { Tick(true); return Task.CompletedTask; });
         TickNoneCommand = new RelayCommand(() => { Tick(false); return Task.CompletedTask; });
+        ColumnsCommand = new RelayCommand(ChooseColumnsAsync, () => !_busy);
         ExportCommand = new RelayCommand(async () =>
         {
             if (await _main.ExportModelAsync()) Message = _main.Status;
@@ -187,6 +188,7 @@ public sealed class DeliverablesViewModel : Observable
     public RelayCommand TickAllCommand { get; }
     public RelayCommand TickNoneCommand { get; }
     public RelayCommand ExportCommand { get; }
+    public RelayCommand ColumnsCommand { get; }
 
     public string Title => "Deliverables ⇄ Models — " + _main.ExcelLinkTitle;
     public string WorkbookName => _main.ExcelLinkTitle;
@@ -348,11 +350,8 @@ public sealed class DeliverablesViewModel : Observable
         Message = $"Reading {Path.GetFileName(path)}…";
         try
         {
-            var (info, comparison) = await Task.Run(() =>
-            {
-                var wb = Deliverables.Read(path);
-                return (wb, DeliverablesCompare.Compare(wb.Items, table));
-            });
+            var info = await _main.ReadDeliverablesAsync(path);
+            var comparison = await Task.Run(() => DeliverablesCompare.Compare(info.Items, table));
             if (version != _version) return;
             _workbook = info;
             Rows.Clear();
@@ -371,14 +370,16 @@ public sealed class DeliverablesViewModel : Observable
             int files = table.Rows.Select(r => r.Document).Distinct().Count();
             Summary = $"{info.Items.Count} drawing{(info.Items.Count == 1 ? "" : "s")} on the list · {table.Rows.Count} sheet{(table.Rows.Count == 1 ? "" : "s")} in " +
                       $"{files} open file{(files == 1 ? "" : "s")}";
-            ReadAt = info.ListSheet.Length > 0 ? $"List read from '{info.ListSheet}' as last saved · {DateTime.Now:t}" : $"Read {DateTime.Now:t}";
+            ReadAt = info.ListSheet.Length > 0
+                ? $"List read from '{info.ListSheet}' {(info.Live ? "live from Excel" : "as last saved")}{ColumnsUsed(info.Layout)} · {DateTime.Now:t}"
+                : $"Read {DateTime.Now:t}";
             var notes = new List<string>(info.Warnings);
             _listNote = "";
             if (info.Items.Count == 0)
                 // Nothing numbered: say where the numbers come from rather than showing every sheet as "not on list".
                 notes.Add($"The list has no drawing numbers yet{(info.Unnumbered > 0 ? $" ({info.Unnumbered} item(s) without one)" : "")}, so nothing can be " +
-                          "matched. Enter the drawings (Dwg. No. and Drawing Title) in the discipline tabs' Drawings section, save the " +
-                          "workbook, then Refresh. Drawings are matched by number.");
+                          "matched. If the numbers are there in Excel, choose the right worksheet and columns in List columns…; otherwise " +
+                          "enter the drawings (Dwg. No. and Drawing Title) in the discipline tabs' Drawings section, then Refresh.");
             if (info.Items.Count == 0) _listNote = notes[^1];
             else if (info.Unnumbered > 0) notes.Add($"{info.Unnumbered} item(s) on the list have no drawing number yet and are not compared.");
             int locked = Rows.Sum(r => r.Fields.Count(f => f.IsLocked));
@@ -395,6 +396,58 @@ public sealed class DeliverablesViewModel : Observable
             View.Refresh();
             Raise(nameof(IsEmptyView));
         }
+    }
+
+    /// <summary>" · number in B (Dwg/Doc No.), header row 5" (chosen by you / found from the headers).</summary>
+    private static string ColumnsUsed(DeliverablesLayout? layout)
+    {
+        if (layout is null || layout.Column(DeliverablesLayout.Number) == 0) return "";
+        int c = layout.Column(DeliverablesLayout.Number);
+        string header = layout.Headers.TryGetValue(DeliverablesLayout.Number, out var h) && h.Length > 0 ? $" ({h})" : "";
+        return $" · numbers in column {new ListHeader(c, "").Letter}{header}, header row {layout.HeaderRow}{(layout.Chosen ? " (chosen)" : "")}";
+    }
+
+    /// <summary>List columns…: pick the worksheet, header row and the column of each field, with a preview.</summary>
+    private async Task ChooseColumnsAsync()
+    {
+        if (_main.WorkbookPath is not { } path) return;
+        Dictionary<string, IListGrid> sheets;
+        IsBusy = true;
+        try
+        {
+            sheets = await Task.Run(() => Deliverables.SavedSheets(path));
+            // The list's worksheet as Excel shows it now, when it is open there.
+            var current = _workbook?.Layout?.Sheet ?? _main.DeliverablesLayoutFor(path)?.Sheet;
+            if (current is { Length: > 0 })
+            {
+                try
+                {
+                    var live = await ExcelLive.RunSta(() =>
+                    {
+                        object? wb = ExcelLive.FindOpenWorkbook(path);
+                        if (wb is null) return null;
+                        try { return ExcelLive.ReadSheets(wb, new[] { current }); }
+                        finally { Marshal.ReleaseComObject(wb); }
+                    });
+                    if (live is not null) foreach (var (k, v) in live) sheets[k] = v;
+                }
+                catch { /* the saved file is shown */ }
+            }
+        }
+        catch (Exception ex)
+        {
+            Message = "Could not read the workbook: " + ex.Message;
+            return;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+        var start = _main.DeliverablesLayoutFor(path) ?? _workbook?.Layout;
+        var dialog = new DeliverablesColumnsWindow(Path.GetFileName(path), sheets, start) { Owner = Window };
+        if (dialog.ShowDialog() != true) return;
+        _main.SaveDeliverablesLayout(path, dialog.Result);
+        await RefreshAsync();
     }
 
     /// <summary>Ticks only the drawings selected in Excel (rows of the list, or cells holding drawing numbers).</summary>

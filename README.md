@@ -659,9 +659,13 @@ one place in it: the **Model Export** tab.
      the list never clears a model value;
    - **Not on list**: left alone. Add the drawing to the list in Excel if it belongs there.
 
-   The list is found by its headers (*Dwg/Doc No.*, *Rev.*, *Date*, *Status*, *Drawing Title…*), on the
-   *Deliverables List* tab when there is one. Lists built by formulas read as Excel last saved them. Items
-   without a drawing number are not compared.
+   **List columns…** sets where the list is: the worksheet, the header row and the column of each field
+   (drawing number, title, rev, date, status, discipline, type), with a preview of what Nexus reads. It is kept
+   per workbook; **Find automatically** goes back to finding the list by its headers (*Dwg/Doc No.*, *Rev.*,
+   *Date*, *Status*, *Drawing Title…*, on the *Deliverables List* tab when there is one). While the workbook is
+   open in Excel the list is read from Excel itself, unsaved changes included; otherwise as last saved. The
+   line under the title says which, and which column the numbers came from. Items without a drawing number
+   are not compared.
 4. **Export to Model** fills the `ModelExport` table: one row per sheet, sorted by program then sheet number.
    Source is the program, and the other columns are matched by name (Sheet Number, Sheet Name, Rev, Rev Date,
    Status). Formula columns (*On Deliverables List?*) are left to Excel, and the table grows as needed.

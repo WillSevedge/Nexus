@@ -23,6 +23,52 @@ public sealed partial class MainViewModel
     private string _excelState = "";
     private DeliverablesViewModel? _deliverables;
 
+    /// <summary>The worksheet and columns chosen for this workbook's deliverables list; null: found from the headers.</summary>
+    public DeliverablesLayout? DeliverablesLayoutFor(string path) =>
+        _settings.DeliverablesLayouts.TryGetValue(Path.GetFileName(path), out var layout) ? layout : null;
+
+    public void SaveDeliverablesLayout(string path, DeliverablesLayout? layout)
+    {
+        if (layout is null) _settings.DeliverablesLayouts.Remove(Path.GetFileName(path));
+        else _settings.DeliverablesLayouts[Path.GetFileName(path)] = layout;
+        _settings.Save();
+    }
+
+    /// <summary>
+    /// The deliverables list as Excel shows it now: read from Excel itself when it has the workbook open (unsaved
+    /// changes included), otherwise from the saved file.
+    /// </summary>
+    public async Task<DeliverablesWorkbook> ReadDeliverablesAsync(string path)
+    {
+        var layout = DeliverablesLayoutFor(path);
+        IReadOnlyDictionary<string, IListGrid>? live = null;
+        try
+        {
+            live = await ExcelLive.RunSta(() =>
+            {
+                object? wb = ExcelLive.FindOpenWorkbook(path);
+                if (wb is null) return null;
+                try
+                {
+                    // Only the worksheet the list is on (or could be on): not the whole workbook.
+                    dynamic book = wb;
+                    var names = new List<string>();
+                    foreach (dynamic ws in book.Worksheets) names.Add((string)ws.Name);
+                    var wanted = layout is { Sheet.Length: > 0 } && names.Contains(layout.Sheet, StringComparer.OrdinalIgnoreCase)
+                        ? new List<string> { layout.Sheet }
+                        : names.Where(n => n.Contains("Deliverable", StringComparison.OrdinalIgnoreCase)).ToList();
+                    return wanted.Count == 0 ? null : (IReadOnlyDictionary<string, IListGrid>)ExcelLive.ReadSheets(wb, wanted);
+                }
+                finally { Marshal.ReleaseComObject(wb); }
+            });
+        }
+        catch (Exception ex)
+        {
+            HubLog.Info("Reading the deliverables list from Excel failed; the saved file is read instead: " + ex.Message);
+        }
+        return await Task.Run(() => Deliverables.Read(path, layout, live));
+    }
+
     public string? WorkbookPath => _settings.ExcelWorkbook is { Length: > 0 } p ? p : null;
     public bool HasExcelLink => WorkbookPath is not null;
     public string ExcelLinkTitle => WorkbookPath is { } p ? Path.GetFileName(p) : "No workbook chosen";
@@ -254,7 +300,7 @@ public sealed partial class MainViewModel
         try
         {
             ExcelState = $"Exporting to {file}…";
-            var info = await Task.Run(() => Deliverables.Read(path));
+            var info = await Task.Run(() => Deliverables.Read(path, DeliverablesLayoutFor(path)));
             if (info.ModelExport is not { } me)
             {
                 ExcelState = "";
@@ -445,7 +491,7 @@ public sealed partial class MainViewModel
         try
         {
             var differences = await Task.Run(() =>
-                DeliverablesCompare.Compare(Deliverables.Read(workbook).Items, table).Count(c => c.Result != DeliverableResult.Match));
+                DeliverablesCompare.Compare(Deliverables.Read(workbook, DeliverablesLayoutFor(workbook)).Items, table).Count(c => c.Result != DeliverableResult.Match));
             if (differences > 0)
                 Notify(NoticeKind.Info, $"{file} was saved: {differences} drawing(s) differ from the model",
                     "Compare shows the deliverables list next to the model.", "Compare…", CompareExcelAsync);
