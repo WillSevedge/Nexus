@@ -44,7 +44,7 @@ public sealed partial class MainViewModel
         IReadOnlyDictionary<string, IListGrid>? live = null;
         try
         {
-            live = await ExcelLive.RunSta(() =>
+            var reading = ExcelLive.RunSta(() =>
             {
                 object? wb = ExcelLive.FindOpenWorkbook(path);
                 if (wb is null) return null;
@@ -61,11 +61,19 @@ public sealed partial class MainViewModel
                 }
                 finally { Marshal.ReleaseComObject(wb); }
             });
+            // Excel busy (a cell being edited, a dialog open) must not hold up the list: the saved file is read instead.
+            if (await Task.WhenAny(reading, Task.Delay(TimeSpan.FromSeconds(8))) == reading) live = await reading;
+            else
+            {
+                HubLog.Info("Excel did not answer within 8 seconds; the deliverables list is read from the saved file.");
+                _ = reading.ContinueWith(t => _ = t.Exception, TaskScheduler.Default);
+            }
         }
         catch (Exception ex)
         {
             HubLog.Info("Reading the deliverables list from Excel failed; the saved file is read instead: " + ex.Message);
         }
+        HubLog.Info($"Deliverables: reading {Path.GetFileName(path)} ({(live is null ? "saved file" : "live from Excel")}).");
         return await Task.Run(() => Deliverables.Read(path, layout, live));
     }
 
@@ -132,21 +140,44 @@ public sealed partial class MainViewModel
 
     // ------------------------------------------------------------------ compare
 
-    private Task CompareExcelAsync()
+    private async Task CompareExcelAsync()
     {
-        if (WorkbookPath is null && !ChooseWorkbook()) return Task.CompletedTask;
+        if (WorkbookPath is null && !ChooseWorkbook()) return;
+        // The list is compared with the Sheets view: switch to it (and wait for it to load) when another view is shown.
+        if (!IsSheetsView && Datasets.FirstOrDefault(d => d.Id == SheetsDatasetId) is { } sheets)
+        {
+            SelectedDataset = sheets;
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (_busy && waited.Elapsed < TimeSpan.FromSeconds(90)) await Task.Delay(200);
+        }
         if (_deliverables is not null)
         {
-            _deliverables.Window?.Activate();
-            return _deliverables.RefreshAsync();
+            if (_deliverables.Window is { } open)
+            {
+                if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+                open.Activate();
+            }
+            await _deliverables.RefreshAsync();
+            return;
         }
-        var vm = new DeliverablesViewModel(this);
-        var window = new DeliverablesWindow(vm) { Owner = Application.Current.MainWindow };
-        vm.Window = window;
-        _deliverables = vm;
-        window.Closed += (_, _) => _deliverables = null;
-        window.Show();
-        return vm.RefreshAsync();
+        try
+        {
+            HubLog.Info("Deliverables: opening the window.");
+            var vm = new DeliverablesViewModel(this);
+            var window = new DeliverablesWindow(vm) { Owner = Application.Current.MainWindow };
+            vm.Window = window;
+            _deliverables = vm;
+            window.Closed += (_, _) => _deliverables = null;
+            window.Show();
+            window.Activate();
+            await vm.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            if (_deliverables?.Window is not { IsLoaded: true }) _deliverables = null;
+            HubLog.Error("The Deliverables window could not open.", ex);
+            Notify(NoticeKind.Warning, "Deliverables could not open", ex.GetBaseException().Message);
+        }
     }
 
     // ------------------------------------------------------------------ match the model to the list
