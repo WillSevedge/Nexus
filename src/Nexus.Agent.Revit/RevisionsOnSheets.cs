@@ -20,6 +20,23 @@ internal static class RevisionsOnSheets
     /// <summary>"Seq. 3 - Revision 3": the same label Revit uses in the dialog.</summary>
     public static string Label(Revision r) => $"Seq. {r.SequenceNumber} - {r.Description}";
 
+    /// <summary>
+    /// The revision's project-wide number, or null when the model numbers revisions per sheet (Revit then has no
+    /// single number and throws on <see cref="Revision.RevisionNumber"/>; each sheet has its own).
+    /// </summary>
+    public static string? ProjectNumber(Revision r)
+    {
+        try { return r.RevisionNumber; }
+        catch { return null; }
+    }
+
+    /// <summary>The number the revision shows on <paramref name="sheet"/>, whichever way the model numbers revisions.</summary>
+    public static string NumberOnSheet(ViewSheet sheet, Revision r)
+    {
+        try { return sheet.GetRevisionNumberOnSheet(r.Id) ?? ""; }
+        catch { return ProjectNumber(r) ?? ""; }
+    }
+
     public static PropertyGroup Group(ViewSheet sheet, IReadOnlyList<Revision> revisions, string? blocker,
         ICollection<ElementId>? allRevisionIds = null)
     {

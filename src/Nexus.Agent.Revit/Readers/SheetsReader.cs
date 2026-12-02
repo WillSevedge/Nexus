@@ -184,9 +184,7 @@ internal sealed class SheetsReader : IHostDataReader<Document>
         }
         else
         {
-            string onSheet;
-            try { onSheet = sheet.GetRevisionNumberOnSheet(currentId); }
-            catch { onSheet = current.RevisionNumber; }
+            string onSheet = RevisionsOnSheets.NumberOnSheet(sheet, current);
 
             g.Properties.Add(ElementInfo.Derived("Revision Number", onSheet));
             g.Properties.Add(ElementInfo.Derived("Revision Date", current.RevisionDate));
@@ -202,8 +200,7 @@ internal sealed class SheetsReader : IHostDataReader<Document>
         foreach (var id in all)
         {
             if (doc.GetElement(id) is not Revision r) continue;
-            string num;
-            try { num = sheet.GetRevisionNumberOnSheet(id); } catch { num = r.RevisionNumber; }
+            string num = RevisionsOnSheets.NumberOnSheet(sheet, r);
             lines.Add($"{num} | {r.RevisionDate} | {r.Description}");
         }
         g.Properties.Add(ElementInfo.Derived("Revision History", string.Join("; ", lines)));
