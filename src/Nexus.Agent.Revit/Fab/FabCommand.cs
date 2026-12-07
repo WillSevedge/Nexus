@@ -11,6 +11,7 @@ public sealed class FabCommand : IExternalCommand
 {
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
+        Nexus.Agent.Revit.RevitUsage.Command("Spools & Packages");
         var log = AgentApplication.Instance?.Log ?? new AgentLog("revit");
         try
         {

@@ -10,6 +10,7 @@ public sealed class BulkRenameCommand : IExternalCommand
 {
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
+        Nexus.Agent.Revit.RevitUsage.Command("Bulk Rename");
         var uidoc = commandData.Application.ActiveUIDocument;
         if (uidoc is null)
         {

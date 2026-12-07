@@ -315,6 +315,59 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>⋯ › Usage and productivity › Report time saved: the person's own numbers for one task.</summary>
+    private void OnReportTimeSaved(object sender, RoutedEventArgs e)
+    {
+        var window = new UsageFeedbackWindow { Owner = this };
+        if (window.ShowDialog() != true || window.Result is not { } feedback) return;
+        var journal = HubUsage.Journal;
+        if (journal is not { Enabled: true })
+        {
+            Dialogs.Message("Usage tracking is off", $"Turn it on in {Nexus.Contracts.UsageSettings.FilePath} (\"enabled\": true).", NoticeKind.Warning, this);
+            return;
+        }
+        journal.Record(feedback.ToEvent());
+        journal.Flush();
+        Dialogs.Message("Recorded", $"Thank you. By your numbers \"{feedback.Task}\" saves about {Nexus.Hub.Core.Usage.UsageReport.HoursSaved(feedback):0.#} hours a month.", NoticeKind.Success, this);
+    }
+
+    /// <summary>⋯ › Usage and productivity › My / Team usage report: an HTML report (and the events as CSV) in the browser.</summary>
+    private void OnUsageReport(object sender, RoutedEventArgs e)
+    {
+        bool team = (sender as FrameworkElement)?.Tag as string == "team";
+        var settings = Nexus.Contracts.UsageSettings.Load();
+        if (team && string.IsNullOrWhiteSpace(settings.ShareFolder))
+        {
+            Dialogs.Message("No team folder",
+                $"Set \"shareFolder\" in {Nexus.Contracts.UsageSettings.FilePath} to a shared folder everyone can write to (e.g. \\\\server\\share\\NexusUsage). " +
+                "Each person's hub copies their journal there every 15 minutes.", NoticeKind.Info, this);
+            return;
+        }
+        try
+        {
+            HubUsage.OpenReport(team);
+        }
+        catch (Exception ex)
+        {
+            Dialogs.Message("The usage report could not be made", ex.Message, NoticeKind.Warning, this);
+        }
+    }
+
+    /// <summary>⋯ › Usage and productivity › Usage settings: writes the settings file with its defaults if missing, and opens the folder.</summary>
+    private void OnUsageFolder(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!System.IO.File.Exists(Nexus.Contracts.UsageSettings.FilePath)) Nexus.Contracts.UsageSettings.Load().Save();
+            System.IO.Directory.CreateDirectory(Nexus.Contracts.UsageFiles.Directory);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{Nexus.Contracts.UsageSettings.FilePath}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Dialogs.Message("Could not open the folder", ex.Message, NoticeKind.Warning, this);
+        }
+    }
+
     /// <summary>⋯ › Theme: tick the current choice when the submenu opens.</summary>
     private void OnThemeMenuOpened(object sender, RoutedEventArgs e)
     {
@@ -370,6 +423,8 @@ public partial class MainWindow : Window
         Action(_vm.IsCompact ? "Comfortable rows" : "Compact rows", "\uE8FD", () => _vm.IsCompact = !_vm.IsCompact, "Table density", "density row height dense");
         Action(_vm.IsRailExpanded ? "Collapse the navigation" : "Expand the navigation", "\uE700", () => _vm.IsRailExpanded = !_vm.IsRailExpanded, "", "rail sidebar menu");
         Action("Connect Claude (AI assistants)…", "\uE8F2", () => OnConnectClaude(this, new RoutedEventArgs()), "", "mcp ai assistant claude");
+        Action("Report time saved…", "\uE916", () => OnReportTimeSaved(this, new RoutedEventArgs()), "One task you did with AI or Nexus", "usage feedback productivity time saved ai metrics");
+        Action("My usage report", "\uE9D2", () => OnUsageReport(this, new RoutedEventArgs()), "Adoption, active time, rework, time saved", "usage productivity metrics report adoption");
         Command("Placeholder Sheets", "\uE8A5", _vm.SheetIndexCommand, "Placeholder sheets (Insert Data Row) kept matched to their DWGs", "sheet index dummy placeholder data row sheet list revision cad dwg");
         Action("Search the table", "\uE721", () => { SearchBox.Focus(); SearchBox.SelectAll(); }, "Ctrl+F", "filter find");
 

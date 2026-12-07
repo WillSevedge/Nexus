@@ -26,6 +26,9 @@ public sealed class AgentExtension : IExtensionApplication
     internal AgentServer<Document>? Server { get; private set; }
     internal HostInfo? Host { get; private set; }
     internal AcadRibbon? Ribbon => _ribbon;
+    /// <summary>Usage tracking (see README › Usage and productivity tracking). Null when it could not start.</summary>
+    internal UsageJournal? Usage { get; private set; }
+    private AcadActivityMonitor? _monitor;
 
     private AcadDispatcher? _dispatcher;
     private AcadRibbon? _ribbon;
@@ -70,8 +73,18 @@ public sealed class AgentExtension : IExtensionApplication
 
             _tools = Tools.CadTools.Create();
             _dispatcher = new AcadDispatcher(Log);
+            try
+            {
+                Usage = new UsageJournal("autocad", Host.Product, year);
+                if (Usage.Enabled) _monitor = new AcadActivityMonitor(Usage, Log);
+            }
+            catch (System.Exception ex)
+            {
+                Log.Warn("Usage tracking could not start.", ex);
+            }
             Server = new AgentServer<Document>(Host, _dispatcher.Queue, new AcadDocumentProvider(), _readers, Log,
-                writer: new AcadWriter(_moduleWriters), selector: new AcadSelector(), tools: _tools);
+                writer: new AcadWriter(_moduleWriters), selector: new AcadSelector(), tools: _tools,
+                options: new AgentServerOptions { Usage = Usage });
             try
             {
                 _ribbon = new AcadRibbon(Log, () => Server?.Status, () => Host);
@@ -105,6 +118,7 @@ public sealed class AgentExtension : IExtensionApplication
                 Host.Modules = loaded.Select(m => m.Name).ToList();
                 var product = loaded.Select(m => m.ProductName).FirstOrDefault(p => !string.IsNullOrEmpty(p));
                 if (product is not null) Host.Product = product;
+                if (product is not null && Usage is not null) Usage.Product = product;
             }
         }
         catch (System.Exception ex)
@@ -119,6 +133,11 @@ public sealed class AgentExtension : IExtensionApplication
             {
                 try
                 {
+                    try
+                    {
+                        if (Usage is { Enabled: true } u) UsageFiles.Prune(UsageFiles.Directory, u.Settings.RetentionDays);
+                    }
+                    catch { /* next start */ }
                     server.Start();
                     Log.Info($"Nexus add-in: nothing during AutoCAD's start; {onAutoCadsThread} ms at its first idle moment; ready for the hub after {startup.ElapsedMilliseconds} ms");
                 }
@@ -136,6 +155,8 @@ public sealed class AgentExtension : IExtensionApplication
             Server?.Dispose();
             _dispatcher?.Dispose();
             _ribbon?.Dispose();
+            _monitor?.Dispose();
+            Usage?.Dispose();
         }
         catch (System.Exception ex)
         {

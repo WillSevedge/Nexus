@@ -12,6 +12,7 @@ public sealed class ShowStatusCommand : IExternalCommand
 {
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
+        Nexus.Agent.Revit.RevitUsage.Command("Hub status");
         try
         {
             var app = AgentApplication.Instance;

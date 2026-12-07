@@ -223,6 +223,15 @@
       <MenuItem Header="Search/Jump To…" Click="OnPaletteMenu" InputGestureText="Ctrl+K" />
       <MenuItem Header="Connect Claude (AI assistants)…" Click="OnConnectClaude"
                 ToolTip="Let Claude Desktop and Claude Code work in AutoCAD through Nexus (MCP)" />
+      <MenuItem Header="Usage and productivity">
+        <MenuItem Header="Report time saved…" Click="OnReportTimeSaved"
+                  ToolTip="One task you did with AI or Nexus: how long it takes without help and with it" />
+        <MenuItem Header="My usage report" Click="OnUsageReport" Tag="mine"
+                  ToolTip="Adoption, active time, rework and reported time saved, from this computer's usage journal" />
+        <MenuItem Header="Team usage report" Click="OnUsageReport" Tag="team"
+                  ToolTip="The same for everyone whose journals are in the team folder (usage-settings.json › shareFolder)" />
+        <MenuItem Header="Usage settings and journal folder" Click="OnUsageFolder" />
+      </MenuItem>
       <MenuItem Header="Theme" SubmenuOpened="OnThemeMenuOpened">
         <MenuItem Header="Use Windows setting" Tag="System" IsCheckable="True" Click="OnTheme" />
         <MenuItem Header="Light" Tag="Light" IsCheckable="True" Click="OnTheme" />

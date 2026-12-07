@@ -22,6 +22,9 @@ public sealed class AgentServerOptions
 
     /// <summary>Write the discovery file. Tests turn this off.</summary>
     public bool WriteRegistration { get; set; } = true;
+
+    /// <summary>Where to record what the agent does for the hub, AI assistants and the CLI. Null: nothing recorded.</summary>
+    public UsageJournal? Usage { get; set; }
 }
 
 /// <summary>
@@ -242,6 +245,7 @@ public sealed class AgentServer<TDoc> : IDisposable where TDoc : class
     internal async Task<Envelope> HandleRequestAsync(Envelope request, CancellationToken ct)
     {
         Interlocked.Increment(ref _requests);
+        var timer = Stopwatch.StartNew();
         try
         {
             if (request.V != Protocol.Version)
@@ -267,6 +271,7 @@ public sealed class AgentServer<TDoc> : IDisposable where TDoc : class
                 MessageTypes.CallTool => await CallToolAsync(request.PayloadAs<CallToolRequest>(), ct).ConfigureAwait(false),
                 _ => throw new AgentException(ErrorCodes.UnknownMessage, $"Unknown message type '{request.Type}'."),
             };
+            RecordUsage(request, result, null, timer.ElapsedMilliseconds);
             return Envelope.Result(request.Id, result);
         }
         catch (Exception ex)
@@ -274,7 +279,101 @@ public sealed class AgentServer<TDoc> : IDisposable where TDoc : class
             var error = ToError(ex);
             if (error.Code == ErrorCodes.InternalError) _log.Error($"Request '{request.Type}' failed.", ex);
             else _log.Warn($"Request '{request.Type}' failed: {error}");
+            RecordUsage(request, null, error, timer.ElapsedMilliseconds);
             return Envelope.Failure(request.Id, error);
+        }
+    }
+
+    /// <summary>
+    /// One usage event per thing done in the program (reads, writes, PDFs, sheets, tools, show-in-model); the
+    /// housekeeping requests (hello, ping, lists) are not usage.
+    /// </summary>
+    private void RecordUsage(Envelope request, object? result, ErrorInfo? error, long elapsedMs)
+    {
+        var usage = _options.Usage;
+        if (usage is null || !usage.Enabled) return;
+        try
+        {
+            var e = UsageOf(request, result);
+            if (e is null) return;
+            e.Kind = UsageKinds.Operation;
+            e.Origin = UsageOrigins.FromClient(request.Client);
+            e.DurationMs = elapsedMs;
+            if (error is not null)
+            {
+                e.Outcome = error.Code == ErrorCodes.Cancelled ? UsageOutcomes.Cancelled : UsageOutcomes.Failed;
+                e.Error = error.Code + ": " + error.Message;
+            }
+            usage.Record(e);
+        }
+        catch { /* never fails a request */ }
+    }
+
+    internal static UsageEvent? UsageOf(Envelope request, object? result)
+    {
+        switch (request.Type)
+        {
+            case MessageTypes.Read:
+            {
+                var r = result as ReadResult;
+                return new UsageEvent
+                {
+                    Name = "read:" + (r?.ReaderId ?? request.PayloadAs<ReadRequest>()?.ReaderId ?? "?"),
+                    Document = r?.DocumentTitle,
+                    Items = r?.Items.Count,
+                };
+            }
+            case MessageTypes.Write:
+            {
+                var r = result as WriteResult;
+                if (r is null) return new UsageEvent { Name = "write", Items = request.PayloadAs<WriteRequest>()?.Changes.Count };
+                int applied = r.Results.Count(x => x.Status == ChangeStatus.Applied);
+                int failed = r.Results.Count(x => x.Status is ChangeStatus.Failed or ChangeStatus.Skipped);
+                return new UsageEvent
+                {
+                    Name = "write", Document = r.DocumentTitle, Items = applied, Failed = failed,
+                    Outcome = !r.Committed && r.Results.Count > 0 ? UsageOutcomes.Failed : failed > 0 ? UsageOutcomes.Partial : UsageOutcomes.Ok,
+                };
+            }
+            case MessageTypes.ExportPdf:
+            {
+                var r = result as ExportPdfResult;
+                if (r is null) return new UsageEvent { Name = "exportPdf" };
+                int failed = r.Sheets.Count(x => x.PdfPath is null);
+                return new UsageEvent
+                {
+                    Name = "exportPdf", Items = r.Sheets.Count - failed, Failed = failed,
+                    Outcome = failed == 0 ? UsageOutcomes.Ok : failed == r.Sheets.Count ? UsageOutcomes.Failed : UsageOutcomes.Partial,
+                };
+            }
+            case MessageTypes.CreateSheets:
+            {
+                var r = result as CreateSheetsResult;
+                if (r is null) return new UsageEvent { Name = "createSheets", Items = request.PayloadAs<CreateSheetsRequest>()?.Sheets.Count };
+                int done = r.Sheets.Count(x => x.Created || x.Updated);
+                int failed = r.Sheets.Count - done;
+                return new UsageEvent
+                {
+                    Name = "createSheets", Document = r.DocumentTitle, Items = done, Failed = failed,
+                    Outcome = failed == 0 ? UsageOutcomes.Ok : done == 0 ? UsageOutcomes.Failed : UsageOutcomes.Partial,
+                };
+            }
+            case MessageTypes.Select:
+                return new UsageEvent { Name = "select", Items = (result as SelectResult)?.Shown };
+            case MessageTypes.CallTool:
+            {
+                var call = request.PayloadAs<CallToolRequest>();
+                var r = result as CallToolResult;
+                return new UsageEvent
+                {
+                    Name = "tool:" + (call?.Tool ?? "?"),
+                    Document = string.IsNullOrWhiteSpace(call?.Document) ? null : call!.Document,
+                    Outcome = r?.IsError == true ? UsageOutcomes.Failed : UsageOutcomes.Ok,
+                    Error = r?.IsError == true ? r.Summary : null,
+                };
+            }
+            default:
+                return null; // hello, ping, listDocuments, listReaders, listTools
         }
     }
 

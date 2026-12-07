@@ -13,6 +13,11 @@ public sealed class Envelope
     public string Type { get; set; } = "";
     public JsonElement? Payload { get; set; }
     public ErrorInfo? Error { get; set; }
+    /// <summary>
+    /// Which program sent a request: "hub", "mcp" (an AI assistant), "cli". Optional; used for usage tracking
+    /// (<see cref="UsageOrigins.FromClient"/>). Older senders leave it out.
+    /// </summary>
+    public string? Client { get; set; }
 
     public static Envelope Request<T>(string type, T payload) => new()
     {

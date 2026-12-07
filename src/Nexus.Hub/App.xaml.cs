@@ -121,6 +121,7 @@ public partial class App : Application
 
         HubLog.Info($"Hub started ({(args.Contains("--background") ? "background" : "window")}). Log: {HubLog.FilePath}");
         StartupRegistration.Apply();
+        HubUsage.Start();
 
         // Started with Windows (--background): stay out of the way. The hub runs at low priority, builds no window
         // and asks Revit and AutoCAD nothing until its window is opened, so it costs their start nothing.
@@ -225,6 +226,7 @@ public partial class App : Application
     {
         _tray?.Dispose();
         _instance?.Dispose();
+        HubUsage.Stop();
         HubLog.Info("Hub exited.");
     }
 

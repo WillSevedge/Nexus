@@ -67,6 +67,12 @@ public sealed class McpServer
         if (!_toolsByKind.ContainsKey(HostKinds.AutoCAD)) _toolsByKind[HostKinds.AutoCAD] = CadToolCatalog.All.ToList();
     }
 
+    /// <summary>Where AI tool calls are recorded (usage tracking). Null: not recorded.</summary>
+    public UsageJournal? Usage { get; init; }
+
+    /// <summary>The assistant that connected ("claude-ai", "claude-code"…), from its initialize request.</summary>
+    private string? _clientName;
+
     /// <summary>How often the server looks for programs that started or stopped (and announces tool changes).</summary>
     public TimeSpan WatchInterval { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -158,6 +164,15 @@ public sealed class McpServer
     private JsonObject Initialize(JsonObject? p)
     {
         string asked = p?["protocolVersion"]?.GetValue<string>() ?? SupportedVersions[0];
+        try
+        {
+            var info = p?["clientInfo"] as JsonObject;
+            _clientName = info?["name"]?.GetValue<string>();
+            if (Usage is not null) Usage.Product = string.IsNullOrWhiteSpace(_clientName) ? "AI assistant" : _clientName;
+            Usage?.Record(UsageKinds.Session, "start", UsageOrigins.Ai,
+                data: _clientName is null ? null : new Dictionary<string, string> { ["client"] = _clientName, ["clientVersion"] = info?["version"]?.GetValue<string>() ?? "" });
+        }
+        catch { /* only for usage */ }
         return new JsonObject
         {
             ["protocolVersion"] = SupportedVersions.Contains(asked) ? asked : SupportedVersions[0],
@@ -226,6 +241,45 @@ public sealed class McpServer
     private async Task<JsonObject> CallToolAsync(JsonObject? p, CancellationToken ct)
     {
         string name = p?["name"]?.GetValue<string>() ?? throw new RpcException(-32602, "tools/call needs a tool name.");
+        string? document = (p?["arguments"] as JsonObject)?["document"] is JsonValue dv && dv.TryGetValue<string>(out var d) ? d : null;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        JsonObject? answer = null;
+        string? failure = null;
+        try
+        {
+            answer = await CallToolCoreAsync(name, p, ct).ConfigureAwait(false);
+            return answer;
+        }
+        catch (Exception ex)
+        {
+            failure = ex.Message;
+            throw;
+        }
+        finally
+        {
+            RecordToolCall(name, document, timer.ElapsedMilliseconds, answer, failure);
+        }
+    }
+
+    /// <summary>One usage event per tool call the assistant makes: which tool, how long, and whether it worked.</summary>
+    private void RecordToolCall(string name, string? document, long elapsedMs, JsonObject? answer, string? failure)
+    {
+        if (Usage is null) return;
+        try
+        {
+            bool isError = failure is not null || answer?["isError"]?.GetValue<bool>() == true;
+            string? error = failure;
+            if (error is null && isError && answer?["content"] is JsonArray content)
+                error = content.OfType<JsonObject>().Select(c => c["text"]?.GetValue<string>()).FirstOrDefault(t => t is not null);
+            Usage.Record(UsageKinds.AiTool, name, UsageOrigins.Ai, isError ? UsageOutcomes.Failed : UsageOutcomes.Ok,
+                document: document, durationMs: elapsedMs, error: error,
+                data: _clientName is null ? null : new Dictionary<string, string> { ["client"] = _clientName });
+        }
+        catch { /* only for usage */ }
+    }
+
+    private async Task<JsonObject> CallToolCoreAsync(string name, JsonObject? p, CancellationToken ct)
+    {
         var args = p?["arguments"] as JsonObject ?? new JsonObject();
         try
         {

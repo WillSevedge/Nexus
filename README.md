@@ -637,6 +637,71 @@ The assistant marks read-only tools as safe; `delete_entities` and `run_command`
 clients ask before using them. Programs can add tools later (Revit, Civil 3D…) without changing the server: it
 lists whatever each running add-in offers.
 
+### Usage and productivity tracking
+
+Nexus keeps a small usage journal, like Guardian-style monitoring tools, so you can answer "how are people using AI and
+these tools, and is it helping?" with numbers you can defend. It keeps **measured** use (what happened, how long, whether
+it worked) apart from **reported** time saved (people's own before/after numbers), and the report says which is which.
+
+**What is recorded** (one JSON line per event in `%LOCALAPPDATA%\Nexus\usage\yyyy-MM\`, one file per program session per day):
+
+| Where | What |
+|---|---|
+| Revit | Models opened (and how long opening took), saved, synchronized (and how long), closed; every committed change (Revit's transaction name: *Wall*, *Move*, *Delete*… with elements added/changed/deleted); **undo / redo** (rework); **warnings and errors** (text without element ids, so they group); Nexus ribbon buttons. Optional: every built-in command (`trackRevitCommands`, below). |
+| AutoCAD, Civil 3D, Plant 3D | Every command with its duration and whether it **finished, was cancelled or failed**; **U/UNDO** (rework); unknown (mistyped) commands; drawings opened, saved, activated, closed. |
+| Nexus add-ins | Every operation done in a program for someone else (reads, writes, PDFs, sheets, show in model, tool calls): **who asked** (the hub, an **AI assistant**, or the CLI), how long it took, how many items it touched and how many failed. |
+| AI assistants (MCP) | Every tool call Claude (or another MCP client) makes, its duration and whether it worked, and which assistant connected. |
+| Hub | Every button and menu click (by label), start and stop. |
+| People | **Report time saved** (hub **⋯ › Usage and productivity**, or `nexus usage feedback`): a task, minutes the usual way, minutes with help *including checking and corrections*, times a month, whether it worked, and a category (drawing checks, list comparisons, PDF extraction, Excel, scripts…). |
+
+**Never recorded:** model or drawing content, values, geometry, prompts, file contents. Events only queue in memory on the
+program's thread; a background thread writes them every 2 seconds, so Revit and AutoCAD never wait for the disk.
+
+**The report** (hub **⋯ › Usage and productivity › My / Team usage report**, or `nexus usage report --html report.html`)
+opens in the browser, with the raw events next to it as CSV for Excel or Power BI:
+- *What the data supports / what it does not (yet)*, in plain sentences, first.
+- **Adoption:** people, AI users, repeat AI users, AI tool calls and success rate, by month and by program; adoption as a
+  percentage when you give the number of eligible people (`--eligible 41`).
+- **Active time:** events in one program session less than the idle gap (5 minutes) apart are one stretch of work;
+  a program left open unused does not count.
+- **The work:** most used commands and changes, Nexus operations by who asked (person, AI, script), AI tool calls by tool.
+- **Rework and errors:** undo rate (undos ÷ changes), warnings, errors, cancelled and failed commands, failing AI tools,
+  time spent waiting on opening and synchronizing models.
+- **Time saved (reported):** (usual − with help) × times a month, per task and category; tasks that did not work or were not
+  faster count as zero. Labelled as reported, and flagged when too few people have reported to scale it up.
+
+**A team's numbers.** Set `shareFolder` to a folder everyone can write to; each hub copies its person's journal there every
+15 minutes (into `<user>@<computer>\`), and **Team usage report** (or `nexus usage report --team`) reads them all.
+
+**Settings** — `%LOCALAPPDATA%\Nexus\usage-settings.json` (**⋯ › Usage and productivity › Usage settings** creates it):
+
+```json
+{
+  "enabled": true,
+  "includeDocumentNames": true,
+  "shareFolder": "\\\\server\\share\\NexusUsage",
+  "retentionDays": 400,
+  "trackRevitCommands": false,
+  "idleMinutes": 5
+}
+```
+
+- `enabled: false` turns tracking off (the programs read it when they start).
+- `includeDocumentNames: false` records a short hash instead of the file name (still groups by document).
+- `trackRevitCommands: true` also records every built-in Revit command as it starts. It binds each command with
+  `BeforeExecuted` only (Revit still runs it), but only one add-in can bind a command, so it is off by default: turn it
+  on only if no other add-in (Guardian, pyRevit hooks…) binds Revit commands. Commands already bound are skipped.
+- Tell people what is recorded before turning on a team folder: it is per person.
+
+**CLI:**
+
+```
+nexus usage report [--from 2026-09-01] [--to 2026-12-31] [--team | --folder <dir>] [--user jsmith] [--eligible 41] [--html r.html] [--csv events.csv]
+nexus usage feedback "Check instrument list against P&IDs" --manual 120 --assisted 35 --per-month 4 --category "List comparisons"
+nexus usage sync
+nexus usage settings
+```
+
 ### Deliverables list and Model Export (Excel)
 
 The workbook (e.g. the Budget Tool) is the **source of truth**. Nexus reads its deliverables list and writes only
@@ -723,3 +788,4 @@ Build with `-c Debug.2027`. Each year deploys to its own folder (`Addins\2027`, 
 
 - `samples/` and `*.xlsm` are git-ignored. The budget workbooks contain client financial data and must never be committed.
 - Named pipes are restricted to the current Windows user (`PipeOptions.CurrentUserOnly`).
+- Usage journals (`%LOCALAPPDATA%\Nexus\usage`) record what was done, not model content; they stay on the PC unless `shareFolder` is set (see *Usage and productivity tracking*).

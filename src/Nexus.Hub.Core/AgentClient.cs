@@ -42,6 +42,9 @@ public sealed class AgentClient : IAsyncDisposable
         return dot >= 0 && int.TryParse(pipeName[(dot + 1)..], out int pid) ? pid : -1;
     }
 
+    /// <summary>Who this process is to the agents ("hub", "mcp", "cli"): sent with every request for usage tracking.</summary>
+    public static string ClientName { get; set; } = "hub";
+
     public string PipeName { get; }
     public bool IsConnected => _pipe.IsConnected && _readLoop is { IsCompleted: false };
 
@@ -129,6 +132,7 @@ public sealed class AgentClient : IAsyncDisposable
         int? protocolVersion = null)
     {
         var request = Envelope.Request(type, payload);
+        request.Client = ClientName;
         if (protocolVersion is not null) request.V = protocolVersion.Value;
         var tcs = new TaskCompletionSource<Envelope>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[request.Id] = tcs;

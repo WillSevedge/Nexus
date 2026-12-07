@@ -17,9 +17,12 @@ public sealed class AgentApplication : IExternalApplication
     internal AgentLog Log { get; } = new("revit");
     internal AgentServer<Document>? Server { get; private set; }
     internal HostInfo? Host { get; private set; }
+    /// <summary>Usage tracking (see README › Usage and productivity tracking). Null when it could not start.</summary>
+    internal UsageJournal? Usage { get; private set; }
 
     private RevitDispatcher? _dispatcher;
     private StatusRibbon? _ribbon;
+    private RevitActivityMonitor? _monitor;
 
     public Result OnStartup(UIControlledApplication application)
     {
@@ -46,19 +49,36 @@ public sealed class AgentApplication : IExternalApplication
                 Log.Error("Could not create the ribbon panel.", ex);
             }
             _dispatcher = new RevitDispatcher(Log);
+            try
+            {
+                // Revit's events must be subscribed here, on its thread; recording only queues (written in the background).
+                Usage = new UsageJournal("revit", "Revit", version);
+                if (Usage.Enabled) _monitor = new RevitActivityMonitor(application, Usage, Log);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Usage tracking could not start.", ex);
+            }
             long onRevitsThread = startup.ElapsedMilliseconds;
 
             var dispatcher = _dispatcher;
             var ribbon = _ribbon;
+            var usage = Usage;
             Task.Run(() =>
             {
+                try
+                {
+                    if (usage is { Enabled: true }) UsageFiles.Prune(UsageFiles.Directory, usage.Settings.RetentionDays);
+                }
+                catch { /* next start */ }
                 try
                 {
                     Host = HostInfoFactory.Create(HostKinds.Revit, "Revit", version, build, Log);
                     Log.Info($"{started}, {Host.Runtime}");
                     var server = new AgentServer<Document>(Host, dispatcher.Queue, new RevitDocumentProvider(dispatcher),
                         RevitReaders.CreateRegistry(), Log, writer: new RevitWriter(), selector: new RevitSelector(dispatcher),
-                        pdf: new RevitPdfExporter(), sheets: new RevitSheetCreator());
+                        pdf: new RevitPdfExporter(), sheets: new RevitSheetCreator(),
+                        options: new AgentServerOptions { Usage = usage });
                     if (ribbon is not null) server.StatusChanged += ribbon.OnStatusChanged;
                     Server = server;
                     server.Start();
@@ -88,6 +108,8 @@ public sealed class AgentApplication : IExternalApplication
             Server?.Dispose();
             _dispatcher?.Dispose();
             _ribbon?.Dispose();
+            _monitor?.Dispose();
+            Usage?.Dispose();
         }
         catch (Exception ex)
         {
