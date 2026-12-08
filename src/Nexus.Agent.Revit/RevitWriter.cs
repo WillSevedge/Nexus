@@ -160,7 +160,8 @@ internal sealed class RevitWriter : IHostDataWriter<Document>
             }
             try
             {
-                if (p.Set($"~nexus-{tag}-{i}")) before[i] = current;
+                // Only characters Revit allows in names: "~" (and \ : { } [ ] | ; < > ? `) roll the whole batch back.
+                if (p.Set($"NEXUS-TMP-{tag}-{i}")) before[i] = current;
             }
             catch (Exception ex)
             {
