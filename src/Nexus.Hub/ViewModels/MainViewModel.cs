@@ -197,6 +197,7 @@ public sealed partial class MainViewModel : Observable
     /// </summary>
     public void Notify(NoticeKind kind, string title, string text = "", string? actionText = null, Func<Task>? action = null)
     {
+        _noticeUntilSheetsLoad = false;
         NoticeKind = kind;
         NoticeText = text;
         NoticeTitle = title;
@@ -226,8 +227,26 @@ public sealed partial class MainViewModel : Observable
     });
     private RelayCommand? _dismissNotice;
 
+    /// <summary>The notice shown says no sheets are loaded: it goes away by itself once sheets are.</summary>
+    private bool _noticeUntilSheetsLoad;
+
+    /// <summary>"No sheets loaded yet": closed automatically as soon as the Sheets view has rows.</summary>
+    internal void NotifyUntilSheetsLoad(string title, string text)
+    {
+        Notify(NoticeKind.Info, title, text);
+        _noticeUntilSheetsLoad = true;
+    }
+
+    /// <summary>Waits (up to a minute) for a read in progress to finish.</summary>
+    internal async Task WaitForLoadAsync()
+    {
+        var waited = Stopwatch.StartNew();
+        while (_busy && waited.Elapsed < TimeSpan.FromSeconds(60)) await Task.Delay(150);
+    }
+
     private void CloseNotice()
     {
+        _noticeUntilSheetsLoad = false;
         NoticeTitle = "";
         _noticeAction = null;
         Raise(nameof(HasNotice));
@@ -645,6 +664,7 @@ public sealed partial class MainViewModel : Observable
             RaiseEmptyState();
         }
         ShowResults(dataset);
+        if (_noticeUntilSheetsLoad && IsSheetsView && _table is { Rows.Count: > 0 }) CloseNotice();
         // The Deliverables page compares with these sheets: read it again when they change.
         if (IsDeliverables) _ = DeliverablesList.RefreshIfStaleAsync();
     }
