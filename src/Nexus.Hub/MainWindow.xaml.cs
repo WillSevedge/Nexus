@@ -249,6 +249,9 @@ public partial class MainWindow : Window
         {
             if (!await _vm.ShowSheetsAsync()) return;
         }
+        // Sheets still being read (the hub just started, or a file was just ticked): wait for them.
+        await _vm.WaitForLoadAsync();
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); // let the table fill
         var selected = SelectedRows().ToHashSet();
         var shown = TableGrid.Items.OfType<DataRowView>().ToList();
         bool selection = selected.Count > 1;
@@ -257,7 +260,16 @@ public partial class MainWindow : Window
         if (print is null)
         {
             _vm.IsData = true;
-            _vm.Notify(NoticeKind.Info, "No sheets loaded yet",
+            if (shown.Count > 0)
+            {
+                // Rows are there but none is a sheet Nexus can print (filtered to other items, or not read as sheets).
+                Nexus.Hub.Core.HubLog.Info($"Print & PDF: {shown.Count} row(s) shown, none printable (selection: {selection}).");
+                _vm.Notify(NoticeKind.Info, "Nothing to print in the rows shown",
+                    selection ? "None of the selected rows is a sheet or layout. Select sheets, or click one row to print every sheet shown."
+                              : "None of the rows shown is a sheet or layout. Clear the search or filter, then open Print & PDF again.");
+                return;
+            }
+            _vm.NotifyUntilSheetsLoad("No sheets loaded yet",
                 _vm.HasPrograms
                     ? "Tick the files to print under Sources on the left (or Reload), then open Print & PDF again."
                     : "Open Revit or AutoCAD with the Nexus add-in; once its files show here and are ticked, open Print & PDF again.");
