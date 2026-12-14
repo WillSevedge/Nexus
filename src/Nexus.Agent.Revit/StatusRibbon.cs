@@ -24,7 +24,7 @@ internal sealed class StatusRibbon : IExternalEventHandler, IDisposable
     private readonly Dictionary<AgentState, ImageSource> _icons = new();
     private readonly Dictionary<AgentState, ImageSource> _small = new();
     /// <summary>Tool buttons drawn from an icon-font glyph (redrawn when the theme changes).</summary>
-    private readonly List<(PushButton Button, string Glyph)> _tools = new();
+    private readonly List<(RibbonButton Button, string Glyph)> _tools = new();
     private volatile AgentStatus? _pending;
     private AgentState _state = AgentState.Stopped;
     /// <summary>Raised when the status changes: Revit then calls <see cref="Execute"/> when it is idle. Nothing runs between changes.</summary>
@@ -64,6 +64,15 @@ internal sealed class StatusRibbon : IExternalEventHandler, IDisposable
         catch (Exception ex)
         {
             _log.Error("Could not create the Fabrication panel.", ex);
+        }
+
+        try
+        {
+            AddMepPanel(app, assembly);
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Could not create the MEP Tools panel.", ex);
         }
 
         try { _statusEvent = ExternalEvent.Create(this); } catch (Exception ex) { _log.Warn("The ribbon will not show the hub status.", ex); }
@@ -145,6 +154,45 @@ internal sealed class StatusRibbon : IExternalEventHandler, IDisposable
         _tools.Add(((PushButton)stacked[0], Reload));
         _tools.Add(((PushButton)stacked[1], Export));
         _tools.Add(((PushButton)stacked[2], OpenInHub));
+    }
+
+    /// <summary>MEP Tools: routing, crossings, alignment, connections and fixes for pipe, duct, conduit and cable tray.</summary>
+    private void AddMepPanel(UIControlledApplication app, string assembly)
+    {
+        var panel = app.CreateRibbonPanel(TabName, "MEP Tools");
+        PushButton Big(string id, string text, Type command, string glyph, string tip)
+        {
+            var b = (PushButton)panel.AddItem(new PushButtonData(id, text, assembly, command.FullName) { ToolTip = tip });
+            _tools.Add((b, glyph));
+            return b;
+        }
+        Big("NexusMepParallel", "Parallel\nRuns", typeof(Mep.ParallelCommand), "\uE8C8",
+            "Copies of the selected pipes, ducts, conduits or cable trays beside or above them at a spacing (centre to centre or clear gap). Bends are followed and each copy gets its own elbows.");
+        Big("NexusMepCad", "CAD to\nMEP", typeof(Mep.CadToMepCommand), "\uE7B5",
+            "Lines of a linked or imported DWG (a whole layer, or the lines you pick), or model lines, become pipe, duct, conduit or cable tray at an elevation, with elbows, tees and crosses where they meet.");
+        Big("NexusMepBypass", "Bypass", typeof(Mep.BypassCommand), "\uE7AD",
+            "Takes a run (or several parallel runs) over, under or round an obstacle between two points, with 90°, 60°, 45° or 30° risers.");
+        Big("NexusMepAlign", "Align", typeof(Mep.AlignCommand), "\uE8E3",
+            "Puts runs at another run's elevation (middle, top or bottom), in line with it in plan or on its axis in 3D, or spaces them evenly beside or above it.");
+        Big("NexusMepBranch", "Connect\nBranch", typeof(Mep.ConnectBranchCommand), "\uE71B",
+            "Joins the open end of a branch to a main at 90° or 45°: draws the missing piece and its elbow and places the tee (or a tap), in plan or 3D.");
+        Big("NexusMepFlex", "Flex", typeof(Mep.FlexConnectCommand), "\uE8D4",
+            "A flexible duct or pipe from the open end of a run to a terminal or piece of equipment, sized to match.");
+
+        var edit = (PulldownButton)panel.AddItem(new PulldownButtonData("NexusMepEdit", "Edit") { ToolTip = "Elbow, extend, rotate about a run, disconnect." });
+        _tools.Add((edit, "\uE70F"));
+        void Item(PulldownButton menu, string id, string text, Type command, string glyph, string tip) =>
+            _tools.Add((menu.AddPushButton(new PushButtonData(id, text, assembly, command.FullName) { ToolTip = tip }), glyph));
+        Item(edit, "NexusMepElbow", "Elbow", typeof(Mep.ElbowCommand), "\uE8C6", "Trims or extends two runs to where they meet and joins them with an elbow.");
+        Item(edit, "NexusMepExtend", "Extend", typeof(Mep.ExtendCommand), "\uE740", "Lengthens a run so its end reaches another run, a wall or a face.");
+        Item(edit, "NexusMepRotate", "Rotate About a Run", typeof(Mep.RotateAboutRunCommand), "\uE7AD", "Turns the selected elements about the axis of a run, to roll a branch round its main.");
+        Item(edit, "NexusMepDisconnect", "Disconnect", typeof(Mep.DisconnectCommand), "\uE71A", "Breaks every connection of the selected elements, so they can be moved on their own.");
+
+        var fix = (PulldownButton)panel.AddItem(new PulldownButtonData("NexusMepFix", "Fix") { ToolTip = "Undefined systems and open ends." });
+        _tools.Add((fix, "\uE90F"));
+        Item(fix, "NexusMepFixSystem", "Fix System Type", typeof(Mep.FixSystemCommand), "\uE90F", "Gives everything connected to the picked pipe or duct one system type, which clears \"Undefined\" systems.");
+        Item(fix, "NexusMepFindUndefined", "Find Undefined", typeof(Mep.FindUndefinedCommand), "\uE721", "Selects the pipes and ducts in the active view that belong to no system.");
+        Item(fix, "NexusMepCaps", "Cap Open Ends", typeof(Mep.CapOpenEndsCommand), "\uE73E", "Caps every open end of the selected pipes and pipe fittings, or of all of them in the active view.");
     }
 
     // Segoe Fluent Icons / MDL2 glyphs.

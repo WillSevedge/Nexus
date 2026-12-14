@@ -248,6 +248,26 @@ error instead of waiting forever.
 - Set `Nexus.Agent.Revit` as the startup project and press F5. The "Revit 2026" launch profile starts Revit.
 - Or attach to a running Revit: **Debug > Attach to Process…**, pick `Revit.exe`, code type **Managed (.NET Core, .NET 5+)**.
 
+### MEP Tools (Revit)
+
+The **MEP Tools** panel on the Nexus tab works on straight pipe, duct, conduit and cable tray alike. New segments are
+copies of the run they come from (same type, system, size and parameters). Each tool is one Undo. Pick prompts work in
+plans, sections and 3D views; Esc cancels. Lengths are typed in the project's units, and the last values are kept.
+
+| Button | What it does |
+|---|---|
+| **Parallel Runs** | Copies of the selected runs to the left, right, both sides, above or below, N times at a spacing (centre to centre, or the clear gap between outsides). Runs joined by elbows are followed round their bends (mitred corners) and each copy gets its own elbows. |
+| **CAD to MEP** | Lines of a linked or imported DWG become pipe, duct, conduit or cable tray: every line on the layer you pick, or only the lines you pick. Selected model or detail lines work too. Choose the type, system, size, level and middle elevation; line ends closer than the join distance meet, with elbows (2), tees (3) and crosses (4). Arcs are not converted. |
+| **Bypass** | Click two points on a run either side of an obstacle: the part between goes over, under, left or right by a distance, with 90°, 60°, 45° or 30° risers and elbows. Select several parallel runs first to bypass them all at the same two points. |
+| **Align** | Pick a reference run: the others move to its elevation (middle, top or bottom), in line with it in plan, onto its axis in 3D, or to an even spacing beside or above it (centre to centre or clear gap). |
+| **Connect Branch** | Pick a branch near its open end, then the main: the missing piece and its elbow are drawn, the main is split and a tee placed (a tap when no tee fits), at 90° or 45°. |
+| **Flex** | A flexible duct or pipe from the open end of a run to a terminal or equipment, sized to the run. |
+| **Edit ›** | **Elbow** (trim or extend two runs to where they meet and join them), **Extend** (to another run, a wall or a face), **Rotate About a Run** (roll a branch round its main by a set angle), **Disconnect**. |
+| **Fix ›** | **Fix System Type** (everything connected to the picked pipe or duct gets one system type, clearing "Undefined"), **Find Undefined** (selects pipes and ducts in the view with no system), **Cap Open Ends** (pipes and pipe fittings; Revit's API has no duct cap). |
+
+Fittings come from each type's routing preferences: when Revit has no elbow, tee or cap for a size or angle, the tool
+says so and leaves that joint open.
+
 ### Bulk Rename (Revit)
 
 **Nexus tab › Tools › Bulk Rename** renames many things at once, like Bulk Rename Utility, inside Revit (2024–2027):
